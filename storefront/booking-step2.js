@@ -314,19 +314,24 @@ import "./booking-extras.js";
       // only (visually hidden while the button is busy, booking.css).
       var failed = false;
       ctx.setStatus(t("Adding"));
-      return ctx.api("/hold", null, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          variant: state.variantId,
-          start: slot.start,
-          staff: staffPick ? staffPick.value() : undefined,
-          seats: seats,
-          answers: answers,
-          signature: pad ? pad.png() : undefined,
-          release: lastHold || undefined,
-        }),
-      })
+      // Built inside the chain: anything that throws while preparing the
+      // request reaches .catch and re-enables the button (never a stuck spinner).
+      return Promise.resolve()
+        .then(function () {
+          return ctx.api("/hold", null, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              variant: state.variantId,
+              start: slot.start,
+              staff: staffPick ? staffPick.value() : undefined,
+              seats: seats,
+              answers: answers,
+              signature: pad ? pad.png() : undefined,
+              release: lastHold || undefined,
+            }),
+          });
+        })
         .then(function (res) {
           if (res.status === 409) return ctx.taken();
           if (res.status === 400 && res.data.error) {
@@ -592,6 +597,8 @@ import "./booking-extras.js";
     }
 
     canvas.addEventListener("pointerdown", function (e) {
+      // Sized while hidden (0×0 backing store): size it now it's on screen.
+      if (!canvas.width || !canvas.height) api.size();
       canvas.setPointerCapture(e.pointerId);
       last = point(e);
       g.beginPath();
@@ -614,7 +621,7 @@ import "./booking-extras.js";
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
 
-    return {
+    var api = {
       /** Match the backing store to the on-screen size (call once visible). */
       size: function () {
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -635,7 +642,8 @@ import "./booking-extras.js";
       },
       /** Exported at 1× (CSS pixels): a smaller upload on high-DPI screens. */
       png: function () {
-        if (!drawn) return undefined;
+        // Nothing drawable (0×0 backing store): drawImage would throw.
+        if (!drawn || !canvas.width || !canvas.height) return undefined;
         var w = canvas.clientWidth;
         var h = canvas.clientHeight;
         if (!w || !h || canvas.width === w) return canvas.toDataURL("image/png");
@@ -646,5 +654,6 @@ import "./booking-extras.js";
         return out.toDataURL("image/png");
       },
     };
+    return api;
   }
 })();

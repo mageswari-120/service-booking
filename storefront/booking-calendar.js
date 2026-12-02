@@ -397,6 +397,11 @@
         function () {
           if (pop !== mine) return;
           popStatus("");
+          // Shown before step 2 is built: the signature pad sizes its canvas
+          // from its on-screen box, which is 0×0 while hidden (no ink, and
+          // the cart add then failed).
+          pick.hidden = true;
+          details.hidden = false;
           var step = window.__sbStep2({
             root: root,
             state: mine.state,
@@ -421,9 +426,11 @@
             },
           });
           // Nothing to ask (no questions, fixed party size): book straight away.
-          if (step.empty) return step.submit();
-          pick.hidden = true;
-          details.hidden = false;
+          if (step.empty) {
+            pick.hidden = false;
+            details.hidden = true;
+            return step.submit();
+          }
           go.textContent = t("AddToCart");
         },
         function () {
