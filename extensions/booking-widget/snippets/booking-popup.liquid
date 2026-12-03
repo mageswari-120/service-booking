@@ -15,10 +15,27 @@
   "Add to cart"), variants (whose add-on templates to render; may be empty —
   the popup then fetches add-ons from /upsells), standalone.
 {%- endcomment -%}
+{%- liquid
+  comment
+    The selected variant is a known service: booking.css keeps the theme's
+    quantity box, "Buy it now" and add-to-cart label from painting until
+    booking.js has taken over (it removes data-sb-pending). Exact id match:
+    ",123," never matches inside ",4123,".
+  endcomment
+  assign sb_ids = ',' | append: bookable_ids
+  assign sb_key = ',' | append: variant_id | append: ','
+  assign sb_pending = false
+  unless standalone
+    if sb_ids contains sb_key
+      assign sb_pending = true
+    endif
+  endunless
+-%}
 <div
   class="sb-booking"
   hidden
   data-sb-booking
+  {% if sb_pending %}data-sb-pending{% endif %}
   data-label="{{ label | escape }}"
   data-variant-id="{{ variant_id }}"
   data-bookable-variants="{{ bookable_ids }}"

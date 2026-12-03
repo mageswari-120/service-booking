@@ -35,6 +35,28 @@
   display: none !important;
 }
 
+/* Before booking.js runs (it is deferred and waits for the first paint), a
+   variant Liquid already knows is a service would show the theme's quantity
+   box, "Buy it now" and "Add to cart" for a moment, then switch to "Select a
+   time": a flicker. booking.liquid marks the block data-sb-pending; until JS
+   removes it, those stay hidden. The button keeps its space (no jump) and
+   comes back by itself after 4s should booking.js never load. */
+.shopify-section:has([data-sb-booking][data-sb-pending]) form[action*="/cart/add"] :is([name="add"], [type="submit"]) {
+  visibility: hidden;
+  animation: sb-reveal 0s 4s forwards;
+}
+
+.shopify-section:has([data-sb-booking][data-sb-pending]) :not(form):has(> [name="quantity"]:not([type="hidden"])),
+.shopify-section:has([data-sb-booking][data-sb-pending]) .shopify-payment-button {
+  display: none;
+}
+
+@keyframes sb-reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 .sb-trigger {
   width: 100%;
   min-height: 3rem;

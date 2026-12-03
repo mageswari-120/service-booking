@@ -171,6 +171,8 @@
         if (wrap) wrap.classList.toggle("sb-hide", on);
       }
       syncLabel();
+      // booking.css held the theme's buttons back until now (no flicker).
+      root.removeAttribute("data-sb-pending");
     }
 
     /** The theme's add-to-cart. Re-queried: themes re-render it on variant change. */
