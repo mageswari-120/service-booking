@@ -28,7 +28,9 @@ const NO_KEY = "RESEND_API_KEY not set: emails are not sent. Add it from resend.
 let warnedTestSender = false;
 
 function senderAddress(): string {
-  return process.env.EMAIL_FROM || "Bookings <mageswari@wedesigntech.com>";
+  // The real sender comes from EMAIL_FROM (a domain verified in Resend); this
+  // fallback is Resend's test sender, which the admin banner then flags.
+  return process.env.EMAIL_FROM || "Bookings <onboarding@resend.dev>";
 }
 
 function isTestSender(from: string): boolean {
