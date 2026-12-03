@@ -81,11 +81,13 @@ api_version = "2026-10"
   topics = [ "orders/create" ]
   uri = "/webhooks/orders/create"
 
-  # Not handled yet — re-enable with their route files.
-  # [[webhooks.subscriptions]]
-  # topics = [ "orders/cancelled" ]
-  # uri = "/webhooks/orders/cancelled"
-  #
+  # Handled by: app/routes/webhooks.orders.cancelled.tsx (cancels the order's
+  # bookings + cancellation email)
+  [[webhooks.subscriptions]]
+  topics = [ "orders/cancelled" ]
+  uri = "/webhooks/orders/cancelled"
+
+  # Not handled yet — re-enable with its route file.
   # [[webhooks.subscriptions]]
   # topics = [ "refunds/create" ]
   # uri = "/webhooks/refunds/create"

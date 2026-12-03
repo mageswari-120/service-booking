@@ -12,6 +12,7 @@ import {
   EmptyState,
   IndexTable,
   Link,
+  Modal,
   Page,
   Text,
 } from "@shopify/polaris";
@@ -19,6 +20,7 @@ import {
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
 import { getOrCreateShop, resolveTimezone } from "../lib/shop.server";
+import { cancelBooking } from "../lib/bookings/cancel.server";
 import { lookupShopName, sendBookingConfirmation } from "../lib/bookings/confirmation.server";
 import { emailSetupProblem } from "../lib/email/send.server";
 
@@ -136,12 +138,17 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 type ResendResult = { ok: true } | { ok: false; error: string };
+type CancelActionResult = { ok: true; message: string; warning?: boolean } | { ok: false; error: string };
 
-/** Manual (re)send of a booking's confirmation email from the list. */
-export const action = async ({ request }: ActionFunctionArgs): Promise<ResendResult> => {
+/**
+ * From the list: (re)send a booking's confirmation email, or cancel a booking
+ * (its time frees up; the customer gets the cancellation email).
+ */
+export const action = async ({ request }: ActionFunctionArgs): Promise<ResendResult | CancelActionResult> => {
   const { admin, session } = await authenticate.admin(request);
   const form = await request.formData();
-  if (form.get("intent") !== "resend-confirmation") return { ok: false, error: "Unknown action" };
+  const intent = form.get("intent");
+  if (intent !== "resend-confirmation" && intent !== "cancel-booking") return { ok: false, error: "Unknown action" };
 
   const bookingId = String(form.get("bookingId") ?? "");
   const shop = await getOrCreateShop(session.shop, admin);
@@ -150,6 +157,20 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ResendRes
   if (!owned) return { ok: false, error: "Booking not found" };
 
   const shopName = await lookupShopName(session.shop, admin);
+
+  if (intent === "cancel-booking") {
+    // Only the booking: a refund is done on the order, in Shopify.
+    const cancelled = await cancelBooking(bookingId, { shopName, notify: true });
+    if (!cancelled.ok) {
+      return { ok: false, error: cancelled.reason === "already-cancelled" ? "Booking is already cancelled" : "Booking not found" };
+    }
+    if (cancelled.emailed) return { ok: true, message: "Booking cancelled · email sent" };
+    if (cancelled.emailError) {
+      return { ok: true, warning: true, message: `Booking cancelled · email not sent: ${cancelled.emailError}` };
+    }
+    return { ok: true, message: "Booking cancelled" };
+  }
+
   const result = await sendBookingConfirmation(bookingId, { shopName, force: true });
   if (result.ok) return { ok: true };
   if (result.reason === "not-eligible") {
@@ -176,6 +197,59 @@ function ResendEmailButton({ bookingId, sent }: { bookingId: string; sent: boole
     >
       {sent ? "Resend email" : "Send email"}
     </Button>
+  );
+}
+
+/** "Cancel booking" with a confirmation dialog: frees the time and emails the customer. */
+function CancelBookingButton({ bookingId, customerEmail }: { bookingId: string; customerEmail: string | null }) {
+  const fetcher = useFetcher<CancelActionResult>();
+  const shopify = useAppBridge();
+  const [open, setOpen] = useState(false);
+  const busy = fetcher.state !== "idle";
+  useEffect(() => {
+    if (fetcher.state !== "idle" || !fetcher.data) return;
+    setOpen(false);
+    if (fetcher.data.ok) shopify.toast.show(fetcher.data.message, { isError: !!fetcher.data.warning });
+    else shopify.toast.show(fetcher.data.error, { isError: true });
+  }, [fetcher.state, fetcher.data, shopify]);
+
+  return (
+    <>
+      <Button size="micro" variant="plain" tone="critical" onClick={() => setOpen(true)}>
+        Cancel booking
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => {
+          if (!busy) setOpen(false);
+        }}
+        title="Cancel this booking?"
+        primaryAction={{
+          content: "Cancel booking",
+          destructive: true,
+          loading: busy,
+          onAction: () => fetcher.submit({ intent: "cancel-booking", bookingId }, { method: "post" }),
+        }}
+        secondaryActions={[{ content: "Keep booking", disabled: busy, onAction: () => setOpen(false) }]}
+      >
+        <Modal.Section>
+          <BlockStack gap="200">
+            <Text as="p">
+              The time becomes free for other customers
+              {customerEmail ? (
+                <>
+                  , and <Text as="span" fontWeight="semibold">{customerEmail}</Text> gets a cancellation email
+                </>
+              ) : null}
+              . This can&apos;t be undone.
+            </Text>
+            <Text as="p" tone="subdued">
+              The Shopify order isn&apos;t changed: refund or cancel it from the order page if needed.
+            </Text>
+          </BlockStack>
+        </Modal.Section>
+      </Modal>
+    </>
   );
 }
 
@@ -277,7 +351,12 @@ export default function Bookings() {
                   </IndexTable.Cell>
                   <IndexTable.Cell>{b.seats}</IndexTable.Cell>
                   <IndexTable.Cell>
-                    <Badge tone={badge.tone}>{badge.label}</Badge>
+                    <BlockStack gap="100" inlineAlign="start">
+                      <Badge tone={badge.tone}>{badge.label}</Badge>
+                      {b.status === "CONFIRMED" || b.status === "CONFLICT" ? (
+                        <CancelBookingButton bookingId={b.id} customerEmail={b.customerEmail} />
+                      ) : null}
+                    </BlockStack>
                   </IndexTable.Cell>
                   <IndexTable.Cell>
                     {b.status === "CONFIRMED" && b.customerEmail ? (
