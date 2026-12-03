@@ -177,6 +177,8 @@ export async function createBookingsFromOrder(
           startsAt,
           endsAt,
           staffId,
+          // The name checkout showed; the admin and email use it.
+          lineTitle: line.title,
           customerName: customer.name,
           customerEmail: customer.email,
           customerPhone: customer.phone,
@@ -194,7 +196,7 @@ export async function createBookingsFromOrder(
 
     out.push({
       ...result,
-      serviceTitle: svc.title,
+      serviceTitle: result.booking.lineTitle ?? svc.title,
       timezone: result.booking.customerTimezone ?? resolveTimezone(svc.timezone, svc.shop.timezone),
     });
   }

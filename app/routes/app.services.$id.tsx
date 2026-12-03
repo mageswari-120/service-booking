@@ -34,6 +34,7 @@ import {
   setVariantUpsells,
   syncServiceCount,
 } from "../lib/services/shopify.server";
+import { cleanVariantName } from "../lib/services/names";
 import { parseQuestions, type IntakeQuestion } from "../lib/booking/details";
 import {
   DAY_NAMES,
@@ -159,7 +160,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     isNew: false,
     shopTimezone: shop.timezone,
     timezones,
-    variantLabel: variant?.displayName ?? `${service.title} (product not found)`,
+    variantLabel: variant ? cleanVariantName(variant.displayName) : `${service.title} (product not found)`,
     upsellLabels,
     addonLabels,
     staffOptions,
@@ -506,7 +507,8 @@ export default function ServiceEditor() {
     })) as { id: string; title?: string; displayName?: string }[] | undefined;
     const picked = selection?.[0];
     if (!picked) return;
-    const label = picked.displayName ?? picked.title ?? "Selected variant";
+    // "Bash Panic Mascara", as at checkout: not "… - Default Title".
+    const label = cleanVariantName(picked.displayName ?? picked.title ?? "Selected variant");
     setVariantLabel(label);
     setForm((f) => ({
       ...f,

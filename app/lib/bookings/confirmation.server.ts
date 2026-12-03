@@ -62,7 +62,8 @@ export async function sendBookingConfirmation(
 
   const email = renderBookingConfirmation({
     shopName: opts.shopName,
-    serviceTitle: booking.service.title,
+    // What the customer bought, as named at checkout; older bookings use the service.
+    serviceTitle: booking.lineTitle ?? booking.service.title,
     startsAt: booking.startsAt,
     endsAt: booking.endsAt,
     // The customer's own zone when the storefront sent it, else the service's.

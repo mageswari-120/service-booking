@@ -313,6 +313,9 @@ model Booking {
   startsAt DateTime
   endsAt   DateTime
 
+  /// What the customer bought, as named on the order line ("Bash Panic Mascara").
+  lineTitle String?
+
   customerName  String?
   customerEmail String?
   customerPhone String?

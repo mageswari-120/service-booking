@@ -91,6 +91,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         shopifyOrderName: true,
         confirmationSentAt: true,
         confirmationError: true,
+        lineTitle: true,
         service: { select: { title: true, timezone: true } },
         staff: { select: { name: true } },
       },
@@ -113,7 +114,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       id: b.id,
       startsAt: b.startsAt.toISOString(),
       when: when(b.startsAt, resolveTimezone(b.service.timezone, shop.timezone)),
-      service: b.service.title,
+      // What the customer bought, named as at checkout (older bookings: the
+      // service), with the app's service name too when it differs.
+      service: b.lineTitle ?? b.service.title,
+      serviceName:
+        b.lineTitle && b.lineTitle.toLowerCase() !== b.service.title.toLowerCase() ? b.service.title : null,
       staff: b.staff?.name ?? null,
       seats: b.seats,
       status: b.status,
@@ -243,6 +248,11 @@ export default function Bookings() {
                   <IndexTable.Cell>
                     <BlockStack gap="050">
                       <Text as="span">{b.service}</Text>
+                      {b.serviceName ? (
+                        <Text as="span" tone="subdued">
+                          Service: {b.serviceName}
+                        </Text>
+                      ) : null}
                       {b.staff ? (
                         <Text as="span" tone="subdued">
                           with {b.staff}

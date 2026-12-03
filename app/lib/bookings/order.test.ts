@@ -29,8 +29,22 @@ describe("bookingLines", () => {
         seats: 3,
         staffId: "staff_1",
         timezone: null,
+        title: null,
       },
     ]);
+  });
+
+  it("keeps the line's name as checkout showed it", () => {
+    const [named, placeholder, untitled] = bookingLines({
+      line_items: [
+        { id: 4, name: "Beanie - Navy", title: "Beanie", properties: [{ name: "_booking_hold", value: "x.y" }] },
+        { id: 5, title: "Bash Panic Mascara - Default Title", properties: [{ name: "_booking_hold", value: "x.y" }] },
+        { id: 6, properties: [{ name: "_booking_hold", value: "x.y" }] },
+      ],
+    });
+    expect(named.title).toBe("Beanie - Navy");
+    expect(placeholder.title).toBe("Bash Panic Mascara");
+    expect(untitled.title).toBeNull();
   });
 
   it("has no staff when the line doesn't name one", () => {

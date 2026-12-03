@@ -8,6 +8,8 @@
  * customer's browser timezone).
  */
 
+import { cleanVariantName } from "../services/names";
+
 export interface OrderPayload {
   id?: number | string;
   admin_graphql_api_id?: string;
@@ -25,6 +27,9 @@ export interface OrderPayload {
   line_items?: {
     id?: number | string;
     variant_id?: number | string | null;
+    /** "Product" or "Product - Variant": what checkout showed. */
+    name?: string | null;
+    title?: string | null;
     properties?: { name?: string; value?: unknown }[] | null;
   }[];
 }
@@ -42,6 +47,8 @@ export interface BookingLine {
   staffId: string | null;
   /** `_booking_tz`: the customer's IANA timezone, when valid. */
   timezone: string | null;
+  /** The line's name as at checkout ("Bash Panic Mascara"), when the order has one. */
+  title: string | null;
 }
 
 export interface OrderCustomer {
@@ -73,6 +80,7 @@ export function bookingLines(order: OrderPayload): BookingLine[] {
       seats: Number.isInteger(seats) && seats > 0 ? seats : 1,
       staffId: props._booking_staff?.trim() || null,
       timezone: validZone(props._booking_tz),
+      title: cleanVariantName(String(item.name ?? item.title ?? "")) || null,
     });
   }
   return out;
