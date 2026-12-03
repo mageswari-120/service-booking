@@ -329,6 +329,8 @@ model Booking {
   staff         Staff?  @relation(fields: [staffId], references: [id], onDelete: SetNull)
 
   confirmationSentAt DateTime?
+  /// Why the last confirmation email failed (shown in the admin); null once sent.
+  confirmationError  String?
   reminderSentAt     DateTime?
   cancelledAt        DateTime?
 

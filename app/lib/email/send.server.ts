@@ -23,16 +23,37 @@ const TEST_SENDER_HINT =
   "account owner's own address. Verify a domain at resend.com/domains and set " +
   'EMAIL_FROM="Bookings <bookings@your-verified-domain>" (in .env and on the host).';
 
+const NO_KEY = "RESEND_API_KEY not set: emails are not sent. Add it from resend.com → API Keys (in .env and on the host).";
+
 let warnedTestSender = false;
+
+function senderAddress(): string {
+  return process.env.EMAIL_FROM || "Bookings <mageswari@wedesigntech.com>";
+}
+
+function isTestSender(from: string): boolean {
+  return /@resend\.dev>?\s*$/i.test(from);
+}
+
+/**
+ * Why customers can't get emails with the current setup (no API key, or
+ * Resend's test sender), or null when it looks fine. Shown on the admin
+ * Bookings page.
+ */
+export function emailSetupProblem(): string | null {
+  if (!process.env.RESEND_API_KEY) return NO_KEY;
+  if (isTestSender(senderAddress())) return TEST_SENDER_HINT;
+  return null;
+}
 
 export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn(`[email] RESEND_API_KEY not set; skipped "${email.subject}" to ${email.to}`);
-    return { ok: false, skipped: true, error: "RESEND_API_KEY not set" };
+    return { ok: false, skipped: true, error: NO_KEY };
   }
-  const from = process.env.EMAIL_FROM || "Bookings <onboarding@resend.dev>";
-  const testSender = /@resend\.dev>?\s*$/i.test(from);
+  const from = senderAddress();
+  const testSender = isTestSender(from);
   if (testSender && !warnedTestSender) {
     warnedTestSender = true;
     console.warn(`[email] ${TEST_SENDER_HINT}`);

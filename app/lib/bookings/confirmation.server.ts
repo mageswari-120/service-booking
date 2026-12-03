@@ -55,7 +55,8 @@ export async function sendBookingConfirmation(
   const previous = booking.confirmationSentAt;
   const claimed = await db.booking.updateMany({
     where: opts.force ? { id: booking.id } : { id: booking.id, confirmationSentAt: null },
-    data: { confirmationSentAt: new Date() },
+    // A send in progress isn't a failure: the error is set again if it fails.
+    data: { confirmationSentAt: new Date(), confirmationError: null },
   });
   if (!claimed.count) return { ok: false, reason: "already-sent" };
 
@@ -83,7 +84,11 @@ export async function sendBookingConfirmation(
   });
   if (!sent.ok) {
     console.error(`[bookings] confirmation email for ${booking.id} not sent: ${sent.error}`);
-    await db.booking.update({ where: { id: booking.id }, data: { confirmationSentAt: previous } });
+    await db.booking.update({
+      where: { id: booking.id },
+      // The reason shows under "Not sent" on the admin Bookings page.
+      data: { confirmationSentAt: previous, confirmationError: sent.error.slice(0, 500) },
+    });
     return { ok: false, reason: "send-failed", error: sent.error };
   }
   return { ok: true };

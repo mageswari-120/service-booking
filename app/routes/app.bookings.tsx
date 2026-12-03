@@ -4,7 +4,9 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import { useEffect, useState } from "react";
 import {
   Badge,
+  Banner,
   BlockStack,
+  Box,
   Button,
   Card,
   EmptyState,
@@ -18,6 +20,7 @@ import db from "../db.server";
 import { authenticate } from "../shopify.server";
 import { getOrCreateShop, resolveTimezone } from "../lib/shop.server";
 import { lookupShopName, sendBookingConfirmation } from "../lib/bookings/confirmation.server";
+import { emailSetupProblem } from "../lib/email/send.server";
 
 const PAGE_SIZE = 50;
 
@@ -87,6 +90,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         shopifyOrderId: true,
         shopifyOrderName: true,
         confirmationSentAt: true,
+        confirmationError: true,
         service: { select: { title: true, timezone: true } },
         staff: { select: { name: true } },
       },
@@ -100,6 +104,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     timezone: shop.timezone,
+    // Banner: emails can't go out with this setup (no key / test sender).
+    emailProblem: emailSetupProblem(),
     page,
     hasNext: page * PAGE_SIZE < total,
     total,
@@ -116,6 +122,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       customerPhone: b.customerPhone,
       orderName: b.shopifyOrderName,
       emailSent: !!b.confirmationSentAt,
+      // Why the last send failed, shown under "Not sent".
+      emailError: b.confirmationError,
       // Stored as a GID (gid://shopify/Order/123); the admin URL wants the number.
       orderId: b.shopifyOrderId.split("/").pop() ?? null,
     })),
@@ -175,7 +183,7 @@ const STATUS_BADGE: Record<string, { label: string; tone?: "success" | "critical
 };
 
 export default function Bookings() {
-  const { bookings, timezone, page, hasNext, total } = useLoaderData<typeof loader>();
+  const { bookings, timezone, page, hasNext, total, emailProblem } = useLoaderData<typeof loader>();
   const [, setSearchParams] = useSearchParams();
   const viewerZone = useViewerTimeZone();
 
@@ -184,6 +192,13 @@ export default function Bookings() {
       title="Bookings"
       subtitle={`${total} total · times shown in ${viewerZone ? `your local time (${viewerZone})` : timezone}`}
     >
+      {emailProblem ? (
+        <Box paddingBlockEnd="400">
+          <Banner tone="warning" title="Confirmation emails can't reach customers">
+            <p>{emailProblem}</p>
+          </Banner>
+        </Box>
+      ) : null}
       <Card padding="0">
         {bookings.length === 0 ? (
           <EmptyState
@@ -260,6 +275,13 @@ export default function Bookings() {
                         <Badge tone={b.emailSent ? "success" : "warning"}>
                           {b.emailSent ? "Sent" : "Not sent"}
                         </Badge>
+                        {!b.emailSent && b.emailError ? (
+                          <span title={b.emailError} style={{ display: "block", maxWidth: 220 }}>
+                            <Text as="span" variant="bodySm" tone="critical" truncate>
+                              {b.emailError}
+                            </Text>
+                          </span>
+                        ) : null}
                         <ResendEmailButton bookingId={b.id} sent={b.emailSent} />
                       </BlockStack>
                     ) : (
