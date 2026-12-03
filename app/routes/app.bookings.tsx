@@ -320,19 +320,23 @@ export default function Bookings() {
                     </Text>
                   </IndexTable.Cell>
                   <IndexTable.Cell>
-                    <BlockStack gap="050">
-                      <Text as="span">{b.service}</Text>
-                      {b.serviceName ? (
-                        <Text as="span" tone="subdued">
-                          Service: {b.serviceName}
-                        </Text>
-                      ) : null}
-                      {b.staff ? (
-                        <Text as="span" tone="subdued">
-                          with {b.staff}
-                        </Text>
-                      ) : null}
-                    </BlockStack>
+                    {/* Long product names wrap: unwrapped, one long name pushed
+                        Status (with "Cancel booking") off-screen. */}
+                    <div style={{ whiteSpace: "normal", minWidth: 160, maxWidth: 260, overflowWrap: "anywhere" }}>
+                      <BlockStack gap="050">
+                        <Text as="span">{b.service}</Text>
+                        {b.serviceName ? (
+                          <Text as="span" tone="subdued">
+                            Service: {b.serviceName}
+                          </Text>
+                        ) : null}
+                        {b.staff ? (
+                          <Text as="span" tone="subdued">
+                            with {b.staff}
+                          </Text>
+                        ) : null}
+                      </BlockStack>
+                    </div>
                   </IndexTable.Cell>
                   <IndexTable.Cell>
                     <BlockStack gap="050">
