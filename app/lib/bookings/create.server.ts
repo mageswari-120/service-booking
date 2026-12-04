@@ -105,10 +105,22 @@ export async function createBookingsFromOrder(
       let status: BookingStatus = "CONFIRMED";
       let conflictNote: string | null = null;
 
+      // Claim the hold here, not from `validHold` (read before the lock): only
+      // one order can flip consumedAt from null, so two orders carrying the
+      // same hold can't both be confirmed.
+      const claimed = validHold
+        ? (
+            await tx.slotHold.updateMany({
+              where: { id: validHold.id, consumedAt: null },
+              data: { consumedAt: now },
+            })
+          ).count === 1
+        : false;
+
       if (!validHold) {
         status = "CONFLICT";
         conflictNote = "No valid slot hold on this order line; check the time is still free.";
-      } else if (validHold.consumedAt) {
+      } else if (!claimed) {
         status = "CONFLICT";
         conflictNote = "This slot hold was already used by another order.";
       } else if (validHold.expiresAt <= now) {
@@ -161,10 +173,6 @@ export async function createBookingsFromOrder(
               "The hold expired during checkout and the staff member was booked for an overlapping time in the meantime.";
           }
         }
-      }
-
-      if (validHold && !validHold.consumedAt) {
-        await tx.slotHold.update({ where: { id: validHold.id }, data: { consumedAt: now } });
       }
 
       const booking = await tx.booking.create({
