@@ -117,7 +117,12 @@ export async function createBookingsFromOrder(
           ).count === 1
         : false;
 
-      if (!validHold) {
+      if (startsAt <= now) {
+        // A cart left open for days can still be checked out: never confirm
+        // an appointment that has already started.
+        status = "CONFLICT";
+        conflictNote = "The appointment time had already passed when this order was placed.";
+      } else if (!validHold) {
         status = "CONFLICT";
         conflictNote = "No valid slot hold on this order line; check the time is still free.";
       } else if (!claimed) {
