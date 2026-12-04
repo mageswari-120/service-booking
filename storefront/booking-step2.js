@@ -40,6 +40,8 @@
 // The services checklist and staff picker ship in this same file (esbuild
 // --bundle): they're small, and step 1 needs the checklist anyway.
 import "./booking-extras.js";
+// Step 1's calendar and times drawing, kept out of booking.js for its 10 KB budget.
+import "./booking-step1.js";
 
 (function () {
   "use strict";
@@ -428,7 +430,8 @@ import "./booking-extras.js";
           nested = true;
         }
       });
-      var base = (window.Shopify && Shopify.routes && Shopify.routes.root) || "/";
+      var sf = window.Shopify;
+      var base = (sf && sf.routes && sf.routes.root) || "/";
       // Drawer unless the merchant chose "Go to cart page": a block saved
       // before the setting existed renders it empty.
       var drawerMode = afterAdd !== "page";

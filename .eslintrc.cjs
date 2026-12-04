@@ -10,4 +10,9 @@ module.exports = {
   globals: {
     shopify: "readonly"
   },
+  settings: {
+    // Tests run on Vitest, so eslint-plugin-jest can't detect a Jest install
+    // and crashes. Vitest's API matches Jest 29's.
+    jest: { version: 29 },
+  },
 };

@@ -4,3 +4,5 @@ public/build
 shopify-app-remix
 */*.yml
 .shopify
+# Minified output of `npm run build:widget`; the sources in storefront/ are linted.
+extensions/*/assets/*.js

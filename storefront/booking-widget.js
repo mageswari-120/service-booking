@@ -141,16 +141,6 @@
       return fmt(iso, { hour: "numeric", minute: "2-digit", hourCycle: state.h24 ? "h23" : "h12" });
     }
 
-    /** "3 / 10 available" (people) or "2 spots left" (bookings); none for 1-per-slot. */
-    function slotLabel(slot) {
-      var total = slot.capacity || state.capacity;
-      if (total <= 1) return null;
-      var text = state.mode === "bookings"
-        ? t("SpotsLeft", { count: slot.remaining })
-        : t("Available", { count: slot.remaining, total: total });
-      return el("small", { text: text });
-    }
-
     // ---------------------------------------------------------------------
     // Theme integration
     // ---------------------------------------------------------------------
@@ -173,6 +163,12 @@
       syncLabel();
       // booking.css held the theme's buttons back until now (no flicker).
       root.removeAttribute("data-sb-pending");
+      // A service: fetch the popup's code (booking-step2.js) once the page is
+      // idle, so the first click opens a drawn calendar without the page
+      // load paying for it.
+      if (on) (window.requestIdleCallback || setTimeout)(function () {
+        loadStep2().catch(function () {});
+      });
     }
 
     /** The theme's add-to-cart. Re-queried: themes re-render it on variant change. */
@@ -255,10 +251,18 @@
     function open() {
       if (dialog && !dialog.open) dialog.showModal();
       showStep1();
-      loadStep2(); // prefetch: picking a time should feel instant
+      // Usually already here (fetched when the page went idle). If not, the
+      // skeleton holds the popup's shape until it lands, then draw.
+      renderSkeleton();
+      loadStep2().then(function () {
+        renderCalendar();
+        renderTimes();
+        if (state.slots && !step1El.hidden) setStatus(t("PickTime"));
+      }, function () {
+        setStatus(t("Error"), true);
+      });
       if (!state.month) {
         setStatus(t("Loading"));
-        renderSkeleton();
         state.wantDay = true;
         // The page-load prefetch is usually still in flight: wait for it
         // rather than starting over (a new request would discard its answer).
@@ -270,6 +274,8 @@
         if (!state.date && state.days.length) selectDate(state.days[0]);
         loadMonth(state.month, false);
       }
+      // Nothing to pick from until the calendar is drawn.
+      if (!window.__sbStep1) setStatus(t("Loading"));
     }
 
     function close() {
@@ -327,6 +333,17 @@
       detailsEl: detailsEl,
       addBtn: addBtn,
       back: showStep1,
+      // For booking-step1.js's calendar and times.
+      calEl: calEl,
+      timesEl: timesEl,
+      locale: locale,
+      weekStart: weekStart,
+      weekdays: weekdays,
+      monthDate: monthDate,
+      shiftMonth: shiftMonth,
+      loadMonth: loadMonth,
+      selectDate: selectDate,
+      showDetails: showDetails,
       // The time filled while the customer was filling in step 2.
       taken: function () {
         state.pick = null;
@@ -376,47 +393,16 @@
       return d.toISOString().slice(0, 7);
     }
 
+    // The calendar and the day's times are drawn by booking-step1.js (bundled
+    // into booking-step2.js): booking.js must stay under theme check's
+    // 10,000-byte app block limit. Until that file arrives these do nothing
+    // and the popup shows the skeleton; open() redraws once it has loaded.
     function renderCalendar() {
-      var first = monthDate(state.month);
-      var navBtn = function (label, text, delta, off) {
-        return el("button", {
-          type: "button",
-          class: "sb-cal__nav",
-          "aria-label": label,
-          text: text,
-          disabled: off ? "" : false,
-          onclick: function () {
-            loadMonth(shiftMonth(state.month, delta), true);
-          },
-        });
-      };
-      var title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(first);
-      var grid = el("div", { class: "sb-cal__grid", role: "group", "aria-label": title });
-      weekdays(grid);
-      for (var pad = (first.getUTCDay() - weekStart + 7) % 7; pad > 0; pad--) {
-        grid.appendChild(el("span"));
-      }
-      var full = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" });
-      for (var d = new Date(first); d.getUTCMonth() === first.getUTCMonth(); d.setUTCDate(d.getUTCDate() + 1)) {
-        var iso = d.toISOString().slice(0, 10);
-        grid.appendChild(el("button", {
-          type: "button",
-          class: "sb-cal__day",
-          text: String(d.getUTCDate()),
-          "aria-label": full.format(d),
-          "aria-pressed": String(state.date === iso),
-          disabled: state.days.indexOf(iso) < 0 ? "" : false,
-          onclick: selectDate.bind(null, iso),
-        }));
-      }
-      calEl.textContent = "";
-      calEl.appendChild(el("div", { class: "sb-cal__head" }, [
-        navBtn(t("PreviousMonth"), "‹", -1, state.month <= state.firstMonth),
-        el("strong", { "aria-live": "polite", text: title }),
-        navBtn(t("NextMonth"), "›", 1, state.month >= state.lastMonth),
-      ]));
-      calEl.appendChild(grid);
-      if (!state.days.length && !state.pending) calEl.appendChild(el("p", { class: "sb-muted", text: t("NoDates") }));
+      if (window.__sbStep1) window.__sbStep1.calendar(ctx);
+    }
+
+    function renderTimes() {
+      if (window.__sbStep1) window.__sbStep1.times(ctx);
     }
 
     /** The weekday header row of a month grid. */
@@ -448,55 +434,6 @@
       calEl.appendChild(grid);
     }
 
-    function renderTimes() {
-      timesEl.textContent = "";
-      if (!state.date) return;
-      var toggle = function (h24, label) {
-        return el("button", {
-          type: "button",
-          "aria-pressed": String(state.h24 === h24),
-          text: label,
-          onclick: function () {
-            state.h24 = h24;
-            writeHourPref(h24);
-            renderTimes();
-          },
-        });
-      };
-      timesEl.appendChild(el("div", { class: "sb-times__head" }, [
-        el("strong", {
-          text: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
-            new Date(state.date + "T00:00:00Z"),
-          ),
-        }),
-        el("div", { class: "sb-toggle", role: "group" }, [toggle(false, t("Hour12")), toggle(true, t("Hour24"))]),
-      ]));
-      if (!state.slots) {
-        timesEl.appendChild(el("p", { class: "sb-muted", text: t("Loading") }));
-        return;
-      }
-      if (!state.slots.length) {
-        timesEl.appendChild(el("p", { class: "sb-muted", text: t("NoTimes") }));
-        return;
-      }
-      var list = el("div", { class: "sb-times__list", role: "group" });
-      state.slots.forEach(function (slot) {
-        list.appendChild(el("button", {
-          type: "button",
-          class: "sb-time",
-          "aria-pressed": String(!!state.pick && state.pick.start === slot.start),
-          // Booked out: shown struck through (/availability sends them), never picked.
-          disabled: slot.remaining > 0 ? false : "",
-          onclick: function () {
-            showDetails(slot);
-          },
-        }, [
-          el("span", { text: formatTime(slot.start) }),
-          slotLabel(slot),
-        ]));
-      });
-      timesEl.appendChild(list);
-    }
 
     // ---------------------------------------------------------------------
     // Data
@@ -687,12 +624,6 @@
     return cycle === "h23" || cycle === "h24";
   }
 
-  function writeHourPref(h24) {
-    try {
-      localStorage.setItem(HOUR_PREF, h24 ? "24" : "12");
-    } catch (e) {}
-  }
-
   /**
    * The add-to-cart form belonging to the same product section as the block.
    * A section can hold several /cart/add forms — Dawn and its siblings render
@@ -736,6 +667,11 @@
     return false;
   }
   var queued = false;
+  function bootQueued() {
+    queued = false;
+    boot();
+    if (window.__sbAddon) window.__sbAddon();
+  }
   new MutationObserver(function (records) {
     if (queued) return;
     // Only when a booking root was actually inserted. Testing the added nodes
@@ -745,11 +681,7 @@
     for (var i = 0; i < records.length; i++) {
       if (!addsABookingRoot(records[i].addedNodes)) continue;
       queued = true;
-      requestAnimationFrame(function () {
-        queued = false;
-        boot();
-        if (window.__sbAddon) window.__sbAddon();
-      });
+      requestAnimationFrame(bootQueued);
       return;
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
