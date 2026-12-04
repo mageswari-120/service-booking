@@ -39,7 +39,11 @@ const STYLISTS = ["Anitha R.", "Divya S."];
 const OPEN_DAYS = [0, 2, 3, 4, 5, 6];
 const OPEN_FROM = 10 * 60;
 const OPEN_TO = 17 * 60;
-const CLOSED_DATE = "2026-11-25"; // staff training
+/** One closed day (staff training) two weeks out, so it is always in the future. */
+const closedDate = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+
+/** The demo is for development stores and screencasts, not merchants' live stores. */
+export const demoDataEnabled = () => process.env.ENABLE_DEMO_DATA === "true";
 
 export interface DemoResult {
   created: string[];
@@ -148,8 +152,9 @@ async function ensureProduct(
 }
 
 /**
- * Put the products on the Online Store. Needs the publications scopes, which
- * the app doesn't ask for: when refused, say so and leave it to the merchant
+ * Put the products on the Online Store. Needs the read/write_publications
+ * scopes, which the app doesn't request (nothing a merchant uses needs them):
+ * when refused, say so and leave it to the user
  * (Products → select → "Include in sales channels").
  */
 async function publish(admin: AdminApiContext, productIds: string[], result: DemoResult) {
@@ -161,7 +166,7 @@ async function publish(admin: AdminApiContext, productIds: string[], result: Dem
   const store = pubs?.data?.publications.nodes.find((p) => p.name === "Online Store");
   if (!store) {
     result.warnings.push(
-      "The demo products aren't on the Online Store yet: the app needs the new “publications” permission. Restart `shopify app dev`, open the app, approve the permission update, then click Create salon demo again — or, in Products, select them and use “Include in sales channels”.",
+      "The demo products aren't on the Online Store yet. In Products, select them and use “Include in sales channels”.",
     );
     return;
   }
@@ -321,9 +326,12 @@ async function runSalonDemo(
           endMinute: OPEN_TO,
         })),
       });
-      await tx.capacityOverride.deleteMany({ where: { serviceId: service.id, date: CLOSED_DATE } });
+      // A rerun moves the closed day rather than adding another.
+      await tx.capacityOverride.deleteMany({
+        where: { serviceId: service.id, startMinute: null, endMinute: null, capacity: 0 },
+      });
       await tx.capacityOverride.create({
-        data: { serviceId: service.id, date: CLOSED_DATE, startMinute: null, endMinute: null, capacity: 0 },
+        data: { serviceId: service.id, date: closedDate(), startMinute: null, endMinute: null, capacity: 0 },
       });
       await tx.serviceStaff.deleteMany({ where: { serviceId: service.id } });
       if (s.stylists) {

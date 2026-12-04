@@ -263,3 +263,46 @@ async function snapshotForHold(
     now,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Retention
+// ---------------------------------------------------------------------------
+
+/**
+ * How long a hold outlives its expiry. A late checkout (an abandoned-cart
+ * email clicked days later) still books without its hold — the orders handler
+ * falls back to the variant and the line's start time — but keeps the popup's
+ * answers and signature only while the hold exists.
+ */
+export const HOLD_RETENTION_DAYS = 7;
+const PRUNE_EVERY_MS = 60 * 60_000;
+let lastPrune = 0;
+
+/**
+ * Delete abandoned holds, and strip the personal details from used ones
+ * (their Booking keeps its own copy), once they are HOLD_RETENTION_DAYS past
+ * expiry. Popup answers and signatures would otherwise be kept forever for
+ * customers who never ordered, where customers/redact can't reach them.
+ *
+ * Runs at most once an hour per process; call it freely.
+ */
+export async function pruneOldHolds(now: Date = new Date()): Promise<{ deleted: number; stripped: number } | null> {
+  if (now.getTime() - lastPrune < PRUNE_EVERY_MS) return null;
+  lastPrune = now.getTime();
+  const cutoff = new Date(now.getTime() - HOLD_RETENTION_DAYS * 86_400_000);
+  const [deleted, stripped] = await db.$transaction([
+    db.slotHold.deleteMany({ where: { consumedAt: null, expiresAt: { lt: cutoff } } }),
+    db.slotHold.updateMany({
+      where: {
+        consumedAt: { not: null },
+        expiresAt: { lt: cutoff },
+        OR: [{ intakeAnswers: { not: Prisma.DbNull } }, { signaturePng: { not: null } }],
+      },
+      data: { intakeAnswers: Prisma.DbNull, signaturePng: null },
+    }),
+  ]);
+  if (deleted.count || stripped.count) {
+    console.log(`[holds] pruned ${deleted.count} abandoned hold(s), cleared details on ${stripped.count}`);
+  }
+  return { deleted: deleted.count, stripped: stripped.count };
+}

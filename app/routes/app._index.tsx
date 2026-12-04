@@ -26,7 +26,7 @@ import { authenticate } from "../shopify.server";
 import { getOrCreateShop } from "../lib/shop.server";
 import { DAY_NAMES } from "../lib/services/validation";
 import { syncServiceCount } from "../lib/services/shopify.server";
-import { createSalonDemo } from "../lib/demo/salon.server";
+import { createSalonDemo, demoDataEnabled } from "../lib/demo/salon.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -62,6 +62,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     timezone: shop.timezone,
     themeEditorUrl,
+    // The salon demo creates real products, so it only shows where the app
+    // runs with ENABLE_DEMO_DATA=true (development), never for merchants.
+    demoEnabled: demoDataEnabled(),
     services: services.map(({ availabilityRules, ...s }) => ({
       ...s,
       days: summariseDays(availabilityRules.map((r) => r.dayOfWeek)),
@@ -86,7 +89,7 @@ function summariseDays(days: number[]): string {
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const form = await request.formData();
-  if (form.get("intent") !== "demo") {
+  if (form.get("intent") !== "demo" || !demoDataEnabled()) {
     return { created: [] as string[], reused: [] as string[], removed: [] as string[], warnings: ["Unknown action."] };
   }
   const shop = await getOrCreateShop(session.shop, admin);
@@ -94,7 +97,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Services() {
-  const { services, timezone, themeEditorUrl } = useLoaderData<typeof loader>();
+  const { services, timezone, themeEditorUrl, demoEnabled } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const shopify = useAppBridge();
 
@@ -269,6 +272,7 @@ export default function Services() {
             )}
           </Card>
         </Layout.Section>
+        {demoEnabled ? (
         <Layout.Section>
           <Card>
             <BlockStack gap="300">
@@ -280,7 +284,8 @@ export default function Services() {
                 Finish, Express Blow-Dry, Balayage &amp; Gloss, Deep Tissue
                 Massage, Bridal Hair Trial, Rooftop Yoga), 2 add-on products,
                 and stylists Anitha R. and Divya S. Open Tuesday–Sunday
-                10:00–17:00, 4 places per slot, closed 25 Nov. Running it again
+                10:00–17:00, 4 places per slot, closed one day two weeks from
+                now. Running it again
                 reuses what exists.
               </Text>
               {demo.data?.warnings.length ? (
@@ -303,6 +308,7 @@ export default function Services() {
             </BlockStack>
           </Card>
         </Layout.Section>
+        ) : null}
       </Layout>
 
       <Modal

@@ -162,7 +162,7 @@
       if (section) section.classList.toggle("sb-has-booking", on);
       if (form) {
         var wrap = form.querySelector('[name="quantity"]') ||
-          document.querySelector('[name="quantity"][form="' + form.id + '"]');
+          document.querySelector('[name="quantity"][form="' + form.getAttribute("id") + '"]');
         // The quantity box with its − / + buttons, whatever the theme's
         // markup: the largest ancestor holding no other buy control (the
         // add button, a variant option) and short of the form itself.
@@ -178,7 +178,7 @@
     /** The theme's add-to-cart. Re-queried: themes re-render it on variant change. */
     function themeBtn() {
       return form && (form.querySelector('[name="add"], [type="submit"]') ||
-        document.querySelector('[form="' + form.id + '"][name="add"], [form="' + form.id + '"][type="submit"]'));
+        document.querySelector('[form="' + form.getAttribute("id") + '"][name="add"], [form="' + form.getAttribute("id") + '"][type="submit"]'));
     }
 
     /**
@@ -237,7 +237,7 @@
         ? target === form
         : target.closest &&
           target.closest('[type="submit"], [name="add"]') &&
-          (form.contains(target) || target.closest('[form="' + form.id + '"]'));
+          (form.contains(target) || target.closest('[form="' + form.getAttribute("id") + '"]'));
       if (!hit) return;
       // A bookable variant must never go through the theme's form: that would
       // add the service to the cart with no appointment on it.
@@ -643,7 +643,7 @@
 
     function checkVariant() {
       var input = form && (form.querySelector('[name="id"]') ||
-        document.querySelector('[name="id"][form="' + form.id + '"]'));
+        document.querySelector('[name="id"][form="' + form.getAttribute("id") + '"]'));
       var id = input && input.value ? String(input.value) : state.formId;
       if (id === state.formId) return syncLabel();
       state.formId = id;
@@ -693,10 +693,26 @@
     } catch (e) {}
   }
 
-  /** The add-to-cart form belonging to the same product section as the block. */
+  /**
+   * The add-to-cart form belonging to the same product section as the block.
+   * A section can hold several /cart/add forms — Dawn and its siblings render
+   * a Shop Pay installments form above the real one — so prefer the form that
+   * has a buy button (inside it, or tied to it with form="…"); the block's own
+   * section first, then the rest of the page.
+   */
   function findProductForm(root) {
-    var scope = root.closest(".shopify-section") || document;
-    return scope.querySelector('form[action*="/cart/add"]') || document.querySelector('form[action*="/cart/add"]');
+    var section = root.closest(".shopify-section");
+    return pickForm(section, true) || pickForm(section) || pickForm(document, true) || pickForm(document);
+  }
+
+  function pickForm(scope, needButton) {
+    var forms = scope ? scope.querySelectorAll('form[action*="/cart/add"]') : [];
+    for (var i = 0; i < forms.length; i++) {
+      // Not f.id: a product form's <input name="id"> shadows that property.
+      var f = forms[i], id = f.getAttribute("id"), b = '[type="submit"],[name="add"]', ext = '[form="' + id + '"]';
+      if (!needButton || f.querySelector(b) || (id && document.querySelector(ext + '[type="submit"],' + ext + '[name="add"]'))) return f;
+    }
+    return null;
   }
 
   function boot() {

@@ -3,7 +3,8 @@ import type { ActionFunctionArgs } from "@remix-run/node";
 import { loadBookableService, loadComboServices } from "../lib/booking/context.server";
 import { validateHoldDetails } from "../lib/booking/details";
 import { NOT_BOOKABLE, proxyJson, proxyShop } from "../lib/booking/proxy.server";
-import { createHolds, type HoldItem } from "../lib/holds/holds.server";
+import { runInBackground } from "../lib/background.server";
+import { createHolds, pruneOldHolds, type HoldItem } from "../lib/holds/holds.server";
 
 /** Most services one popup booking can combine (the first one included). */
 const MAX_CHAIN = 6;
@@ -33,6 +34,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const shop = await proxyShop(request);
   const tAuth = performance.now();
+  // Retention for abandoned holds' popup details; throttled to once an hour.
+  runInBackground("hold pruning", () => pruneOldHolds());
 
   let body: {
     variant?: unknown;

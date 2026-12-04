@@ -22,7 +22,7 @@ import { authenticate } from "../shopify.server";
 import { getOrCreateShop, resolveTimezone } from "../lib/shop.server";
 import { cancelBooking } from "../lib/bookings/cancel.server";
 import { lookupShopName, sendBookingConfirmation } from "../lib/bookings/confirmation.server";
-import { emailSetupProblem } from "../lib/email/send.server";
+import { emailSetupNotice } from "../lib/email/send.server";
 
 const PAGE_SIZE = 50;
 
@@ -108,7 +108,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     timezone: shop.timezone,
     // Banner: emails can't go out with this setup (no key / test sender).
-    emailProblem: emailSetupProblem(),
+    emailProblem: emailSetupNotice(),
     page,
     hasNext: page * PAGE_SIZE < total,
     total,

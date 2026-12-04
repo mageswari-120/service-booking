@@ -30,7 +30,15 @@ export async function cancelBooking(
     return { ok: false, reason: exists ? "already-cancelled" : "not-found" };
   }
   if (!opts.notify) return { ok: true, emailed: false };
+  return { ok: true, ...(await sendCancellationEmail(bookingId, opts.shopName)) };
+}
 
+/** The "Your Booking Is Cancelled" email for a booking that is already cancelled. */
+export async function sendCancellationEmail(
+  bookingId: string,
+  shopName: string,
+): Promise<{ emailed: boolean; emailError?: string }> {
+  const opts = { shopName };
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
     include: {
@@ -39,7 +47,7 @@ export async function cancelBooking(
       shop: { select: { timezone: true, contactEmail: true } },
     },
   });
-  if (!booking?.customerEmail) return { ok: true, emailed: false };
+  if (!booking?.customerEmail) return { emailed: false };
 
   const email = renderBookingCancellation({
     shopName: opts.shopName,
@@ -63,13 +71,17 @@ export async function cancelBooking(
   });
   if (!sent.ok) {
     console.error(`[bookings] cancellation email for ${booking.id} not sent: ${sent.error}`);
-    return { ok: true, emailed: false, emailError: sent.error };
+    return { emailed: false, emailError: sent.error };
   }
-  return { ok: true, emailed: true };
+  return { emailed: true };
 }
 
-/** orders/cancelled: cancel every still-active booking of that order and email each customer. */
-export async function cancelBookingsForOrder(shopDomain: string, orderGid: string, shopName: string) {
+/**
+ * orders/cancelled: cancel every still-active booking of that order. Returns
+ * the ids this call cancelled; the caller emails those customers (with
+ * sendCancellationEmail) after it has answered the webhook.
+ */
+export async function cancelBookingsForOrder(shopDomain: string, orderGid: string): Promise<string[]> {
   const bookings = await db.booking.findMany({
     where: {
       shopifyOrderId: orderGid,
@@ -78,7 +90,11 @@ export async function cancelBookingsForOrder(shopDomain: string, orderGid: strin
     },
     select: { id: true },
   });
-  const results: CancelResult[] = [];
-  for (const { id } of bookings) results.push(await cancelBooking(id, { shopName, notify: true }));
-  return results;
+  const cancelled: string[] = [];
+  for (const { id } of bookings) {
+    // shopName is only used for the email, which isn't sent here.
+    const result = await cancelBooking(id, { shopName: "", notify: false });
+    if (result.ok) cancelled.push(id);
+  }
+  return cancelled;
 }

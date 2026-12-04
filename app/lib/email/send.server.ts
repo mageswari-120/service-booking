@@ -3,9 +3,14 @@
  * emails/month). Plain fetch, no SDK.
  *
  * RESEND_API_KEY — from resend.com → API Keys. Unset: emails are skipped (logged).
- * EMAIL_FROM     — e.g. "Bookings <bookings@yourdomain.com>". Until a domain is
- *                  verified in Resend, use "Bookings <onboarding@resend.dev>",
- *                  which can only deliver to the Resend account's own address.
+ * EMAIL_FROM     — e.g. "Bookings <bookings@yourdomain.com>", on a domain
+ *                  verified in Resend. Required in production. In development
+ *                  it falls back to Resend's test sender (onboarding@resend.dev),
+ *                  which only delivers to the Resend account's own address.
+ *
+ * The setup hints below are for whoever runs the app, so in production they go
+ * to the server log only. Merchants can't act on them (the key and sender are
+ * shared by every shop), so they see a plain MERCHANT_* line instead.
  */
 
 export interface OutgoingEmail {
@@ -25,12 +30,25 @@ const TEST_SENDER_HINT =
 
 const NO_KEY = "RESEND_API_KEY not set: emails are not sent. Add it from resend.com → API Keys (in .env and on the host).";
 
+const NO_SENDER =
+  "EMAIL_FROM not set: emails are not sent. Set it to an address on a domain verified in Resend (on the host).";
+
+const MERCHANT_NOT_SET_UP = "Booking emails aren't available right now. Please contact Service Booking support.";
+const MERCHANT_SEND_FAILED = "The email couldn't be sent. Try again later.";
+
 let warnedTestSender = false;
 
-function senderAddress(): string {
-  // The real sender comes from EMAIL_FROM (a domain verified in Resend); this
-  // fallback is Resend's test sender, which the admin banner then flags.
-  return process.env.EMAIL_FROM || "Bookings <onboarding@resend.dev>";
+const isProduction = () => process.env.NODE_ENV === "production";
+
+/** Operators get the detail; in production, merchants get the plain line. */
+const forMerchant = (detail: string, plain: string) => (isProduction() ? plain : detail);
+
+function senderAddress(): string | null {
+  // The real sender comes from EMAIL_FROM (a domain verified in Resend). Only
+  // development falls back to Resend's test sender: in production it would
+  // fail for every customer.
+  if (process.env.EMAIL_FROM) return process.env.EMAIL_FROM;
+  return isProduction() ? null : "Bookings <onboarding@resend.dev>";
 }
 
 function isTestSender(from: string): boolean {
@@ -38,23 +56,43 @@ function isTestSender(from: string): boolean {
 }
 
 /**
- * Why customers can't get emails with the current setup (no API key, or
- * Resend's test sender), or null when it looks fine. Shown on the admin
- * Bookings page.
+ * Why customers can't get emails with the current setup (no API key, no
+ * sender, or Resend's test sender), or null when it looks fine. Operator-facing.
  */
 export function emailSetupProblem(): string | null {
   if (!process.env.RESEND_API_KEY) return NO_KEY;
-  if (isTestSender(senderAddress())) return TEST_SENDER_HINT;
+  const from = senderAddress();
+  if (!from) return NO_SENDER;
+  if (isTestSender(from)) return TEST_SENDER_HINT;
   return null;
+}
+
+/**
+ * The same, for the merchant's Bookings page banner: the full hint in
+ * development, a plain line in production.
+ */
+export function emailSetupNotice(): string | null {
+  const problem = emailSetupProblem();
+  return problem ? forMerchant(problem, MERCHANT_NOT_SET_UP) : null;
+}
+
+// Say it once at startup, where the operator will see it.
+if (isProduction()) {
+  const problem = emailSetupProblem();
+  if (problem) console.error(`[email] Customer emails will not be sent: ${problem}`);
 }
 
 export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    console.warn(`[email] RESEND_API_KEY not set; skipped "${email.subject}" to ${email.to}`);
-    return { ok: false, skipped: true, error: NO_KEY };
+    console.warn(`[email] RESEND_API_KEY not set; skipped "${email.subject}"`);
+    return { ok: false, skipped: true, error: forMerchant(NO_KEY, MERCHANT_NOT_SET_UP) };
   }
   const from = senderAddress();
+  if (!from) {
+    console.error(`[email] ${NO_SENDER} Skipped "${email.subject}".`);
+    return { ok: false, skipped: true, error: forMerchant(NO_SENDER, MERCHANT_NOT_SET_UP) };
+  }
   const testSender = isTestSender(from);
   if (testSender && !warnedTestSender) {
     warnedTestSender = true;
@@ -78,10 +116,14 @@ export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
     const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!res.ok) {
       const error = `Resend ${res.status}: ${body.message ?? "unknown error"}`;
-      return { ok: false, error: res.status === 403 && testSender ? `${error} — ${TEST_SENDER_HINT}` : error };
+      const detail = res.status === 403 && testSender ? `${error} — ${TEST_SENDER_HINT}` : error;
+      console.error(`[email] "${email.subject}" not sent: ${detail}`);
+      return { ok: false, error: forMerchant(detail, MERCHANT_SEND_FAILED) };
     }
     return { ok: true, id: body.id ?? null };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`[email] "${email.subject}" not sent: ${detail}`);
+    return { ok: false, error: forMerchant(detail, MERCHANT_SEND_FAILED) };
   }
 }

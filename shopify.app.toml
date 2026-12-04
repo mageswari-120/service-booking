@@ -36,7 +36,10 @@ embedded = true
 # access → Protected customer data: Name, Email, Phone). It is unavoidable for
 # a booking app — a confirmation email has to go somewhere.
 # https://shopify.dev/docs/apps/launch/protected-customer-data
-scopes = "read_products,write_products,read_orders,write_app_proxy,read_publications,write_publications"
+#
+# No read/write_publications: only the dev-only salon demo would use them, and
+# it falls back to asking you to publish the demo products by hand.
+scopes = "read_products,write_products,read_orders,write_app_proxy"
 
 [auth]
 redirect_urls = [
