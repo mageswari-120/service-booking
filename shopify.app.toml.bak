@@ -12,7 +12,7 @@
 
 client_id = "bb2a5e647aa050c1e2059f6fe8bc367d"
 name = "service-booking"
-application_url = "https://service-booking-aqk7.onrender.com"
+application_url = "https://service-booking-eyd4.onrender.com"
 embedded = true
 
 [access_scopes]
