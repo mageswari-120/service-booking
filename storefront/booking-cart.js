@@ -24,6 +24,7 @@
   var base = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || "/";
   var showHold = cfg.dataset.showHold !== "false";
   var showReserved = cfg.dataset.showReserved !== "false";
+  var DEBUG = /[?&]sb_debug/.test(location.search);
   var CART = '[id*="cart" i],[class*="cart" i],cart-drawer,cart-items,form[action*="/cart"]';
   var LINE = 'li,tr,[class*="cart-item" i],[class*="line-item" i],[class*="cart__item" i],[class*="cartitem" i]';
   var OURS = "[data-sb-card],[data-sb-addon],[data-sb-booking],[data-sb-cal],script,template";
@@ -440,7 +441,9 @@
     var cards = document.querySelectorAll(".sb-cart-card").length;
     var notes = document.querySelectorAll(".sb-cart-for").length;
     var log = bookings.length + "/" + cards + "/" + notes + "/" + missing.join();
-    if (log !== lastLog) {
+    // Diagnostics only with ?sb_debug in the URL: reviewers and shoppers
+    // shouldn't see app messages in the console.
+    if (DEBUG && log !== lastLog) {
       lastLog = log;
       console.info("[service-booking] cart details:", bookings.length, "booking line(s),",
         cards, "shown,", notes, "product note(s)");
@@ -494,7 +497,7 @@
     });
   }, 30000);
 
-  console.info("[service-booking] cart details embed on");
+  if (DEBUG) console.info("[service-booking] cart details embed on");
   // The cart as the page was rendered: cards on first paint, no round trip.
   var inline = document.querySelector("[data-sb-cart-data]");
   if (inline) {

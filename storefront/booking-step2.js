@@ -342,6 +342,7 @@ import "./booking-step1.js";
             showError(res.data.field, res.data.error);
             return;
           }
+          if (res.status === 429 && res.data.error) throw res.data.error;
           if (res.status !== 200) throw 0;
           lastHold = res.data.holds.map(function (h) {
             return h.token;
@@ -467,7 +468,6 @@ import "./booking-step1.js";
           if (drawerMode) {
             return res.json().then(function (cart) {
               var path = openDrawer(drawer, cart, items);
-              console.info("[service-booking] after add:", path || "cart-page");
               if (!path) return goToCart(base);
             }).catch(function (e) {
               console.warn("[service-booking] cart drawer failed, going to cart", e);

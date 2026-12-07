@@ -5,7 +5,7 @@ import { loadStaffBusy } from "../booking/context.server";
 import { holdSecret, verifyHoldToken } from "../holds/token";
 import { resolveTimezone } from "../shop.server";
 import { slotCapacity, staffFreeAt } from "../slots/engine";
-import { bookingLines, orderCustomer, type OrderPayload } from "./order";
+import { bookingLines, lineMismatch, orderCustomer, type OrderPayload } from "./order";
 
 export interface CreatedBooking {
   booking: Booking;
@@ -117,6 +117,8 @@ export async function createBookingsFromOrder(
           ).count === 1
         : false;
 
+      const mismatch = validHold ? lineMismatch(line, svc, seats) : null;
+
       if (startsAt <= now) {
         // A cart left open for days can still be checked out: never confirm
         // an appointment that has already started.
@@ -125,6 +127,11 @@ export async function createBookingsFromOrder(
       } else if (!validHold) {
         status = "CONFLICT";
         conflictNote = "No valid slot hold on this order line; check the time is still free.";
+      } else if (mismatch) {
+        // The hold is still claimed above, so the same token can't be reused
+        // on another order to get the slot for free.
+        status = "CONFLICT";
+        conflictNote = mismatch;
       } else if (!claimed) {
         status = "CONFLICT";
         conflictNote = "This slot hold was already used by another order.";

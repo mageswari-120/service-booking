@@ -27,6 +27,8 @@ export interface OrderPayload {
   line_items?: {
     id?: number | string;
     variant_id?: number | string | null;
+    product_id?: number | string | null;
+    quantity?: number | null;
     /** "Product" or "Product - Variant": what checkout showed. */
     name?: string | null;
     title?: string | null;
@@ -37,6 +39,9 @@ export interface OrderPayload {
 export interface BookingLine {
   lineItemId: string;
   variantId: string | null;
+  productId: string | null;
+  /** Units bought on this line: the party size for a per-person service. */
+  quantity: number;
   holdToken: string | null;
   start: Date | null;
   seats: number;
@@ -75,6 +80,8 @@ export function bookingLines(order: OrderPayload): BookingLine[] {
     out.push({
       lineItemId: String(item.id),
       variantId: item.variant_id != null ? String(item.variant_id) : null,
+      productId: item.product_id != null ? String(item.product_id) : null,
+      quantity: Number.isInteger(item.quantity) && item.quantity! > 0 ? item.quantity! : 1,
       holdToken,
       start: start && !Number.isNaN(start.getTime()) ? start : null,
       seats: Number.isInteger(seats) && seats > 0 ? seats : 1,
@@ -107,4 +114,38 @@ export function orderCustomer(order: OrderPayload): OrderCustomer {
     email: order.email || order.contact_email || c.email || null,
     phone: order.phone || c.phone || b.phone || null,
   };
+}
+
+/** The service fields lineMismatch compares an order line against. */
+export interface LineService {
+  shopifyVariantId: string;
+  chargePerPerson: boolean;
+  addonProductIds: unknown;
+}
+
+/**
+ * Why an order line doesn't pay for the booking its hold describes, or null
+ * when it does. Line item properties can be edited in the cart (/cart/add.js),
+ * so a hold token alone proves nothing about what was bought:
+ *
+ * - the line must be the service's own variant, or a product the merchant
+ *   offers the service on as an add-on (the add-on card puts the appointment
+ *   on that product's line — see storefront/booking-step2.js);
+ * - on the service's own variant, a per-person service needs one unit per seat.
+ */
+export function lineMismatch(line: BookingLine, service: LineService, seats: number): string | null {
+  const variantGid = line.variantId ? `gid://shopify/ProductVariant/${line.variantId}` : null;
+  const onServiceVariant = variantGid === service.shopifyVariantId;
+  if (!onServiceVariant) {
+    const addonProducts = Array.isArray(service.addonProductIds) ? service.addonProductIds : [];
+    const productGid = line.productId ? `gid://shopify/Product/${line.productId}` : null;
+    if (!productGid || !addonProducts.includes(productGid)) {
+      return "This order line is for a different product than the booked service; check what the customer paid for.";
+    }
+    return null;
+  }
+  if (service.chargePerPerson && line.quantity < seats) {
+    return `Booked for ${seats} people but paid for ${line.quantity}; check the payment before the appointment.`;
+  }
+  return null;
 }

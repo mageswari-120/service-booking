@@ -57,11 +57,17 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const themeEditorUrl =
     `https://${session.shop}/admin/themes/current/editor` +
     `?template=product&addAppBlockId=${process.env.SHOPIFY_API_KEY}/booking&target=mainSection`;
+  // App embeds are off until the merchant switches them on: this opens Theme
+  // settings → App embeds with "Booking cart details" (blocks/cart-details.liquid) on.
+  const cartEmbedUrl =
+    `https://${session.shop}/admin/themes/current/editor` +
+    `?context=apps&activateAppId=${process.env.SHOPIFY_API_KEY}/cart-details`;
 
   await synced;
   return {
     timezone: shop.timezone,
     themeEditorUrl,
+    cartEmbedUrl,
     // The salon demo creates real products, so it only shows where the app
     // runs with ENABLE_DEMO_DATA=true (development), never for merchants.
     demoEnabled: demoDataEnabled(),
@@ -97,7 +103,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Services() {
-  const { services, timezone, themeEditorUrl, demoEnabled } = useLoaderData<typeof loader>();
+  const { services, timezone, themeEditorUrl, cartEmbedUrl, demoEnabled } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const shopify = useAppBridge();
 
@@ -180,9 +186,12 @@ export default function Services() {
                 product page → Add block → Apps → Book a time. The widget only
                 appears on products linked to an active service.
               </Text>
-              <InlineStack>
+              <InlineStack gap="200">
                 <Button url={themeEditorUrl} target="_top" variant="primary">
                   Add widget to theme
+                </Button>
+                <Button url={cartEmbedUrl} target="_top">
+                  Show booking details in cart
                 </Button>
               </InlineStack>
             </BlockStack>

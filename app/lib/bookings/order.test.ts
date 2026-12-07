@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bookingLines, orderCustomer } from "./order";
+import { bookingLines, lineMismatch, orderCustomer, type BookingLine } from "./order";
 
 describe("bookingLines", () => {
   it("keeps only line items with booking properties", () => {
@@ -24,6 +24,8 @@ describe("bookingLines", () => {
       {
         lineItemId: "2",
         variantId: "20",
+        productId: null,
+        quantity: 1,
         holdToken: "abc.def",
         start: new Date("2026-11-13T14:00:00.000Z"),
         seats: 3,
@@ -107,5 +109,47 @@ describe("orderCustomer", () => {
         billing_address: { first_name: null, last_name: "Ing", phone: "+1" },
       }),
     ).toEqual({ name: "Ing", email: "b@example.com", phone: "+1" });
+  });
+});
+
+describe("lineMismatch", () => {
+  const line = (over: Partial<BookingLine> = {}): BookingLine => ({
+    lineItemId: "1",
+    variantId: "100",
+    productId: "10",
+    quantity: 1,
+    holdToken: "t.s",
+    start: null,
+    seats: 1,
+    staffId: null,
+    timezone: null,
+    title: null,
+    ...over,
+  });
+  const service = {
+    shopifyVariantId: "gid://shopify/ProductVariant/100",
+    chargePerPerson: false,
+    addonProductIds: ["gid://shopify/Product/55"],
+  };
+
+  it("accepts the service's own variant", () => {
+    expect(lineMismatch(line(), service, 1)).toBeNull();
+  });
+
+  it("rejects a hold moved onto another product", () => {
+    expect(lineMismatch(line({ variantId: "999", productId: "77" }), service, 1)).toMatch(/different product/);
+    expect(lineMismatch(line({ variantId: null, productId: null }), service, 1)).toMatch(/different product/);
+  });
+
+  it("accepts a product the service is offered on as an add-on", () => {
+    expect(lineMismatch(line({ variantId: "501", productId: "55" }), service, 3)).toBeNull();
+  });
+
+  it("needs one unit per person when priced per person", () => {
+    const perPerson = { ...service, chargePerPerson: true };
+    expect(lineMismatch(line({ quantity: 1 }), perPerson, 6)).toMatch(/6 people but paid for 1/);
+    expect(lineMismatch(line({ quantity: 6 }), perPerson, 6)).toBeNull();
+    // Priced per booking: quantity 1 covers any party size.
+    expect(lineMismatch(line({ quantity: 1 }), service, 6)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { validateHoldDetails } from "../lib/booking/details";
 import { NOT_BOOKABLE, proxyJson, proxyShop } from "../lib/booking/proxy.server";
 import { runInBackground } from "../lib/background.server";
 import { createHolds, pruneOldHolds, type HoldItem } from "../lib/holds/holds.server";
+import { allowHold, clientIp } from "../lib/holds/rate-limit";
 
 /** Most services one popup booking can combine (the first one included). */
 const MAX_CHAIN = 6;
@@ -34,6 +35,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const shop = await proxyShop(request);
   const tAuth = performance.now();
+  if (shop && !allowHold(`${shop}|${clientIp(request)}`)) {
+    return proxyJson({ error: "Too many attempts. Please wait a few minutes and try again." }, 429);
+  }
   // Retention for abandoned holds' popup details; throttled to once an hour.
   runInBackground("hold pruning", () => pruneOldHolds());
 

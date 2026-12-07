@@ -40,8 +40,9 @@ export default function App() {
             are actually free, and their slot is held while they check out.
           </li>
           <li>
-            <strong>Confirmations</strong>. Every paid order becomes a booking
-            and the customer gets a confirmation email.
+            <strong>Confirmations</strong>. Every order becomes a booking,
+            including pay-on-arrival orders, and the customer gets a
+            confirmation email. Cancelling the order frees the slot.
           </li>
         </ul>
         <p className={styles.text}>
