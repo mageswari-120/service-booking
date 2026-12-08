@@ -44,14 +44,25 @@ describe("emailSetupNotice", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("RESEND_API_KEY", "");
     const notice = emailSetupNotice();
-    expect(notice).toMatch(/contact Service Booking support/);
-    expect(notice).not.toMatch(/RESEND|\.env|EMAIL_FROM/);
+    expect(notice?.title).toMatch(/aren't being sent/);
+    expect(notice?.message).toMatch(/contact Service Booking support/);
+    expect(notice?.message).not.toMatch(/RESEND|\.env|EMAIL_FROM/);
+  });
+
+  it("says 'only some' for Resend's test sender, which still delivers to one address", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("EMAIL_FROM", "Bookings <onboarding@resend.dev>");
+    const notice = emailSetupNotice();
+    expect(notice?.title).toMatch(/only some customers/);
+    expect(notice?.message).toMatch(/Email column/);
+    expect(notice?.message).not.toMatch(/resend\.dev|EMAIL_FROM/);
   });
 
   it("shows the full hint in development", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("RESEND_API_KEY", "");
-    expect(emailSetupNotice()).toMatch(/RESEND_API_KEY not set/);
+    expect(emailSetupNotice()?.message).toMatch(/RESEND_API_KEY not set/);
   });
 
   it("is null when emails can go out", () => {

@@ -152,4 +152,12 @@ describe("lineMismatch", () => {
     // Priced per booking: quantity 1 covers any party size.
     expect(lineMismatch(line({ quantity: 1 }), service, 6)).toBeNull();
   });
+
+  it("flags a quantity raised in the cart after the hold", () => {
+    // Priced per booking: one unit was reserved.
+    expect(lineMismatch(line({ quantity: 2 }), service, 1)).toMatch(/quantity of 2 but only 1 person/);
+    // Priced per person: more units than people held.
+    const perPerson = { ...service, chargePerPerson: true };
+    expect(lineMismatch(line({ quantity: 5 }), perPerson, 3)).toMatch(/quantity of 5 but only 3 people/);
+  });
 });

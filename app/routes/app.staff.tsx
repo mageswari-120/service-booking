@@ -22,6 +22,8 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
 import { getOrCreateShop } from "../lib/shop.server";
+import { shortLabel } from "../lib/services/names";
+import { formatDay, todayIn } from "../lib/dates";
 import {
   DAY_NAMES,
   minutesToHhMm,
@@ -73,6 +75,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     },
   });
   return {
+    // Days off before this (the shop's today) are marked as past.
+    today: todayIn(shop.timezone),
     staff: staff.map((s): Member => {
       const schedule = readStaffSchedule(s.hours, s.daysOff);
       return {
@@ -174,7 +178,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function StaffPage() {
-  const { staff } = useLoaderData<typeof loader>();
+  const { staff, today } = useLoaderData<typeof loader>();
   const create = useFetcher<ActionResult>();
   const shopify = useAppBridge();
   const [name, setName] = useState("");
@@ -227,7 +231,7 @@ export default function StaffPage() {
             </Card>
 
             {staff.length ? (
-              staff.map((s) => <StaffRow key={s.id} member={s} />)
+              staff.map((s) => <StaffRow key={s.id} member={s} today={today} />)
             ) : (
               <Card>
                 <EmptyState heading="No staff yet" image="">
@@ -242,7 +246,7 @@ export default function StaffPage() {
   );
 }
 
-function StaffRow({ member }: { member: Member }) {
+function StaffRow({ member, today }: { member: Member; today: string }) {
   const fetcher = useFetcher<ActionResult>();
   const shopify = useAppBridge();
   const [name, setName] = useState(member.name);
@@ -343,7 +347,13 @@ function StaffRow({ member }: { member: Member }) {
         <Checkbox label="Can be booked" checked={active} onChange={setActive} />
         <InlineStack gap="200" blockAlign="center">
           {member.services.length ? (
-            member.services.map((t) => <Badge key={t}>{t}</Badge>)
+            // A long product name stretched its badge into a full-width bar:
+            // shortened, the full name on hover.
+            member.services.map((t) => (
+              <span key={t} title={t}>
+                <Badge>{shortLabel(t)}</Badge>
+              </span>
+            ))
           ) : (
             <Text as="span" tone="subdued">
               Not assigned to any service yet.
@@ -436,10 +446,12 @@ function StaffRow({ member }: { member: Member }) {
             </Button>
           </InlineStack>
           {daysOff.length ? (
+            // Same date style as the Bookings list; upcoming first, days
+            // already past after them, marked (remove them when you like).
             <InlineStack gap="150">
-              {daysOff.map((d) => (
+              {[...daysOff.filter((d) => d >= today), ...daysOff.filter((d) => d < today)].map((d) => (
                 <Tag key={d} onRemove={() => setDaysOff(daysOff.filter((x) => x !== d))}>
-                  {d}
+                  {d < today ? `${formatDay(d)} · past` : formatDay(d)}
                 </Tag>
               ))}
             </InlineStack>

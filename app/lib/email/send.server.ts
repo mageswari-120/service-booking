@@ -34,6 +34,9 @@ const NO_SENDER =
   "EMAIL_FROM not set: emails are not sent. Set it to an address on a domain verified in Resend (on the host).";
 
 const MERCHANT_NOT_SET_UP = "Booking emails aren't available right now. Please contact Service Booking support.";
+const MERCHANT_PARTLY_SET_UP =
+  "Booking emails are only being delivered to some addresses right now. The Email column shows each " +
+  "booking's result. Please contact Service Booking support, then resend the ones marked Not sent.";
 const MERCHANT_SEND_FAILED = "The email couldn't be sent. Try again later.";
 
 let warnedTestSender = false;
@@ -70,10 +73,26 @@ export function emailSetupProblem(): string | null {
 /**
  * The same, for the merchant's Bookings page banner: the full hint in
  * development, a plain line in production.
+ *
+ * It must agree with the per-booking Email column, which shows real send
+ * results. With no key or sender nothing new goes out, but rows sent earlier
+ * rightly read "Sent". With Resend's test sender some sends succeed (to the
+ * Resend account's own address) and the rest fail, so the banner says
+ * "some", not "can't reach customers".
  */
-export function emailSetupNotice(): string | null {
+export function emailSetupNotice(): { title: string; message: string } | null {
   const problem = emailSetupProblem();
-  return problem ? forMerchant(problem, MERCHANT_NOT_SET_UP) : null;
+  if (!problem) return null;
+  if (problem === TEST_SENDER_HINT) {
+    return {
+      title: "Confirmation emails reach only some customers",
+      message: forMerchant(problem, MERCHANT_PARTLY_SET_UP),
+    };
+  }
+  return {
+    title: "New confirmation emails aren't being sent",
+    message: forMerchant(problem, MERCHANT_NOT_SET_UP),
+  };
 }
 
 // Say it once at startup, where the operator will see it.

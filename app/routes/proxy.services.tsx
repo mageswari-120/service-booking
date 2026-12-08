@@ -1,15 +1,19 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 
 import { loadBookableServices } from "../lib/booking/context.server";
+import { marketCountry, variantPrice, type PricedVariant } from "../lib/booking/pricing";
 import { proxyContext, proxyJson } from "../lib/booking/proxy.server";
 
 const SERVICES_QUERY = `#graphql
-  query ServiceCards($ids: [ID!]!) {
+  query ServiceCards($ids: [ID!]!, $country: CountryCode, $priced: Boolean!) {
     shop { currencyCode }
     nodes(ids: $ids) {
       ... on ProductVariant {
         id
         price
+        contextualPricing(context: { country: $country }) @include(if: $priced) {
+          price { amount currencyCode }
+        }
         image { url(transform: { maxWidth: 160 }) }
         product {
           status
@@ -21,18 +25,18 @@ const SERVICES_QUERY = `#graphql
   }
 `;
 
-type VariantNode = {
+type VariantNode = (PricedVariant & {
   id?: string;
-  price?: string;
   image?: { url: string } | null;
   product?: { status?: string; publishedAt?: string | null; featuredImage?: { url: string } | null };
-} | null;
+}) | null;
 
 /**
  * GET /apps/booking/services
  *
  * The popup's service cards: every active service of the shop with its
- * Shopify price (cents, shop currency) and image (the variant's, else the
+ * Shopify price (cents; in the shopper's market currency when the widget
+ * sends `?country=`, else the shop currency) and image (the variant's, else the
  * product's). Fetched once per page, after the popup's first month load.
  *
  * `{ currency, services: [{ variantId, title, duration, price, image, available }] }`;
@@ -43,19 +47,24 @@ type VariantNode = {
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop, admin } = await proxyContext(request);
   const rows = shop ? await loadBookableServices(shop) : [];
+  const country = marketCountry(new URL(request.url));
 
-  let currency: string | null = null;
+  let shopCurrency: string | null = null;
   let looked = false; // Shopify answered: a missing node means a deleted variant
   const byId = new Map<string, NonNullable<VariantNode>>();
   if (admin && rows.length) {
     try {
       const res = await admin.graphql(SERVICES_QUERY, {
-        variables: { ids: rows.map((r) => `gid://shopify/ProductVariant/${r.variantId}`) },
+        variables: {
+          ids: rows.map((r) => `gid://shopify/ProductVariant/${r.variantId}`),
+          country,
+          priced: !!country,
+        },
       });
       const body = (await res.json()) as {
         data?: { shop?: { currencyCode?: string }; nodes?: VariantNode[] };
       };
-      currency = body.data?.shop?.currencyCode ?? null;
+      shopCurrency = body.data?.shop?.currencyCode ?? null;
       looked = !!body.data?.nodes;
       for (const n of body.data?.nodes ?? []) {
         if (n?.id) byId.set(n.id.split("/").pop() ?? "", n);
@@ -65,6 +74,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }
   }
 
+  // One market per page, so one currency: the first priced variant's.
+  const currency =
+    [...byId.values()].map((n) => variantPrice(n, shopCurrency)).find((p) => p.price != null)
+      ?.currency ?? shopCurrency;
+
   return proxyJson({
     currency,
     services: rows.map(({ variantId, service }) => {
@@ -73,7 +87,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         variantId,
         title: service.title,
         duration: service.geometry.durationMinutes,
-        price: n?.price != null ? Math.round(Number(n.price) * 100) : null,
+        price: variantPrice(n, shopCurrency).price,
         image: n?.image?.url ?? n?.product?.featuredImage?.url ?? null,
         // On sale on the Online Store (else /cart/add.js answers "Cannot find
         // variant"); null when Shopify couldn't be asked. `publishedAt` is the

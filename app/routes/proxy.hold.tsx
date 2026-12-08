@@ -4,7 +4,7 @@ import { loadBookableService, loadComboServices } from "../lib/booking/context.s
 import { validateHoldDetails } from "../lib/booking/details";
 import { NOT_BOOKABLE, proxyJson, proxyShop } from "../lib/booking/proxy.server";
 import { runInBackground } from "../lib/background.server";
-import { createHolds, pruneOldHolds, type HoldItem } from "../lib/holds/holds.server";
+import { createHolds, pruneOldHolds, releaseHolds, type HoldItem } from "../lib/holds/holds.server";
 import { allowHold, clientIp } from "../lib/holds/rate-limit";
 
 /** Most services one popup booking can combine (the first one included). */
@@ -28,6 +28,9 @@ const MAX_CHAIN = 6;
  * 200 `{ token, start, seats, expiresAt, staff, holds }`: `token`/`start`
  * are the first service's (what single-service callers read); `holds` lists
  * every service's `{ variant, title, token, start, duration }`.
+ *
+ * `{ release }` alone (no `variant`): end those holds now, the booking having
+ * been removed from the cart. 200 `{ released: <count> }`.
  */
 export const action = async ({ request }: ActionFunctionArgs) => {
   if (request.method !== "POST") return proxyJson({ error: "Method not allowed" }, 405);
@@ -35,11 +38,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const shop = await proxyShop(request);
   const tAuth = performance.now();
-  if (shop && !allowHold(`${shop}|${clientIp(request)}`)) {
-    return proxyJson({ error: "Too many attempts. Please wait a few minutes and try again." }, 429);
-  }
-  // Retention for abandoned holds' popup details; throttled to once an hour.
-  runInBackground("hold pruning", () => pruneOldHolds());
 
   let body: {
     variant?: unknown;
@@ -56,6 +54,20 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   } catch {
     return proxyJson({ error: "Expected a JSON body" }, 400);
   }
+
+  // Release only: the booking's lines left the cart (booking-cart.js). Not
+  // rate limited like new holds: it only ever frees seats, and only for
+  // signed tokens of this shop.
+  if (body.variant == null && body.release != null) {
+    const released = shop ? await releaseHolds(shop, stringList(body.release)) : 0;
+    return proxyJson({ released });
+  }
+
+  if (shop && !allowHold(`${shop}|${clientIp(request)}`)) {
+    return proxyJson({ error: "Too many attempts. Please wait a few minutes and try again." }, 429);
+  }
+  // Retention for abandoned holds' popup details; throttled to once an hour.
+  runInBackground("hold pruning", () => pruneOldHolds());
 
   const service = shop ? await loadBookableService(shop, String(body.variant ?? "")) : null;
   if (!service) return proxyJson(NOT_BOOKABLE, 404);

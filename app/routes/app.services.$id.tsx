@@ -53,6 +53,7 @@ import {
   type StaffModeInput,
   type WindowInput,
 } from "../lib/services/validation";
+import { timezoneChoices } from "../lib/services/timezones";
 
 // ---------------------------------------------------------------------------
 // Server
@@ -617,9 +618,9 @@ export default function ServiceEditor() {
   const timezoneOptions = useMemo(
     () => [
       { label: `Store timezone (${loaderData.shopTimezone})`, value: "" },
-      ...loaderData.timezones.map((tz) => ({ label: tz, value: tz })),
+      ...timezoneChoices(loaderData.timezones, form.timezone).map((tz) => ({ label: tz, value: tz })),
     ],
-    [loaderData.shopTimezone, loaderData.timezones],
+    [loaderData.shopTimezone, loaderData.timezones, form.timezone],
   );
 
   const duration = Number(form.durationMinutes) || 0;
@@ -1132,7 +1133,7 @@ export default function ServiceEditor() {
             <Card>
               <BlockStack gap="300">
                 <Text as="h2" variant="headingMd">
-                  Offer as an add-on on
+                  Show as an add-on on product pages
                 </Text>
                 <Text as="p" tone="subdued">
                   On these products&apos; pages, the “Book a time” block set to
@@ -1187,7 +1188,7 @@ export default function ServiceEditor() {
                   multiline={2}
                   maxLength={MAX_ADDON_DESCRIPTION}
                   showCharacterCount
-                  placeholder="20-minute video call with a certified nutritionist."
+                  placeholder="A short line under the add-on, e.g. what the appointment includes."
                   error={errors.addonDescription}
                 />
                 <TextField

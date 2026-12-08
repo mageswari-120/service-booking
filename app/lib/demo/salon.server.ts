@@ -307,7 +307,8 @@ async function runSalonDemo(
       capacityMode: "PEOPLE" as const,
       minSeatsPerBooking: 1,
       maxSeatsPerBooking: 4,
-      timezone: "Asia/Kolkata",
+      // The shop's own timezone: opening hours read where the store is.
+      timezone: null,
       staffMode: s.stylists ? ("OPTIONAL" as const) : ("NONE" as const),
       upsellVariantIds: upsells,
     };

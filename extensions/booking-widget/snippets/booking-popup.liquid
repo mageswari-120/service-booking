@@ -41,6 +41,8 @@
   data-bookable-variants="{{ bookable_ids }}"
   {% if standalone %}data-standalone{% endif %}
   data-proxy="/apps/booking"
+  data-country="{{ localization.country.iso_code }}"
+  data-currency="{{ cart.currency.iso_code }}"
   data-step2-src="{{ 'booking-step2.js' | asset_url }}"
   data-after-add="{{ block.settings.after_add }}"
   data-week-start="{{ block.settings.week_start }}"

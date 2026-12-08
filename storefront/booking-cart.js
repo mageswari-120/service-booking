@@ -49,6 +49,36 @@
     return node;
   }
 
+  var HELD = "sb-cart-holds";
+
+  /**
+   * Give back the seats of bookings removed from the cart. The hold tokens
+   * seen in this cart are remembered; one gone since the last look was
+   * removed, so its hold ends now instead of blocking the slot until it
+   * times out. Only within the same cart (token): a checkout starts a new
+   * cart, and its order still needs the hold it was placed with.
+   */
+  function releaseRemoved(cart) {
+    if (!cart || !cart.token) return;
+    var now = (cart.items || []).map(function (item) {
+      return item.properties && item.properties._booking_hold;
+    }).filter(Boolean);
+    try {
+      var saved = JSON.parse(localStorage.getItem(HELD)) || {};
+      localStorage.setItem(HELD, JSON.stringify({ cart: cart.token, tokens: now }));
+      var gone = saved.cart === cart.token ? saved.tokens.filter(function (k) {
+        return now.indexOf(k) < 0;
+      }) : [];
+      if (gone.length) {
+        fetch("/apps/booking/hold", {
+          method: "POST",
+          body: JSON.stringify({ release: gone }),
+          keepalive: true,
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
   /** The booking lines of a cart (/cart.js, or the page's inline copy). */
   function setCart(cart) {
     bookings = ((cart && cart.items) || [])
@@ -85,7 +115,11 @@
       .then(function (res) {
         return res.json();
       })
-      .then(setCart)
+      .then(function (cart) {
+        // Only from the live cart: the page's inline copy can be stale.
+        releaseRemoved(cart);
+        setCart(cart);
+      })
       .catch(function () {})
       .then(function () {
         fetching = null;
@@ -281,10 +315,31 @@
   /** Claim `entry`'s line for `b` and show its card, unless already shown. */
   function claim(b, entry) {
     var owner = entry.line.getAttribute("data-sb-line");
-    if (owner === b.key) return;
+    if (owner === b.key) return lockQty(entry.line);
     if (owner) return; // another booking's line
     entry.line.setAttribute("data-sb-line", b.key);
     place(b, anchorAfter(entry));
+    lockQty(entry.line);
+  }
+
+  /**
+   * A booking line's quantity is the seats held for it: changing it in the
+   * cart charges for seats nobody reserved. Make the box read-only and hide
+   * its +/- buttons (Remove stays; hidden buttons leave the tab order). The
+   * order webhook flags a changed quantity anyway, for themes this misses.
+   */
+  function lockQty(line) {
+    if (!line) return;
+    line.querySelectorAll("input").forEach(function (input) {
+      if (input.matches(QTY)) input.readOnly = true;
+    });
+    // Never the Remove button (Dawn's sits in the quantity wrapper).
+    line.querySelectorAll("quantity-input button,[class*=quantity__button],[class*=qty] button")
+      .forEach(function (b) {
+        if (!b.closest("[class*=remove]") && !/remove|delete/i.test(b.name + b.className + b.getAttribute("aria-label"))) {
+          b.classList.add("sb-qty-hidden");
+        }
+      });
   }
 
   /** The outermost cart container (drawer, cart page) holding `node`. */
@@ -326,8 +381,15 @@
 
   /** One reserved note per cart (drawer, page), after its last booking line. */
   function reservedNotes() {
+    // Only bookings whose hold is still running: "reserved" under a line
+    // that says "hold expired" contradicted it.
+    var live = {};
+    bookings.forEach(function (b) {
+      if (!b.expires || new Date(b.expires).getTime() > Date.now()) live[b.key] = 1;
+    });
     var roots = new Map(); // cart root -> its last card
     all(".sb-cart-card").forEach(function (card) {
+      if (!live[card.getAttribute("data-sb-key")]) return;
       roots.set(cartRoot(card) || document.body, card);
     });
     var have = new Set();
@@ -369,6 +431,7 @@
       var blocks = findBlocks(b);
       if (blocks.length) {
         blocks.forEach(function (block) {
+          lockQty(lineFor(block));
           if (block.hasAttribute("data-sb-done")) return;
           block.setAttribute("data-sb-done", "");
           block.classList.add("sb-cart-hidden");
@@ -445,11 +508,10 @@
     // shouldn't see app messages in the console.
     if (DEBUG && log !== lastLog) {
       lastLog = log;
-      console.info("[service-booking] cart details:", bookings.length, "booking line(s),",
-        cards, "shown,", notes, "product note(s)");
+      console.info("[service-booking] cart:", bookings.length, "bookings,", cards, "shown,", notes, "notes");
       missing.forEach(function (name) {
-        console.info('[service-booking] cart details: no cart line found for "' + name +
-          '" (tried line key, ?variant= link, product link)');
+        // Tried: line key, ?variant= link, product link.
+        console.info("[service-booking] cart: no line found for", name);
       });
     }
   }
@@ -464,6 +526,10 @@
     // paints, so the theme's fresh markup is never shown without its card.
     // Waiting for /cart.js first is what made the card vanish for a second.
     apply();
+    // Drop the records of apply()'s own changes, so they never re-run this
+    // callback: an observer that feeds itself loops as microtasks and
+    // freezes the tab.
+    observer.takeRecords();
     // Then check for lines we don't know yet (a booking just added).
     if (refetch && Date.now() - lastFetch > 1000) load();
   }
@@ -472,7 +538,7 @@
   // or markup that mentions a booking. Everything else on the page (sliders,
   // marquees, …) is ignored, so this costs nothing on a busy page.
   var label = cfg.dataset.i18nLabel || "Appointment date";
-  new MutationObserver(function (records) {
+  var observer = new MutationObserver(function (records) {
     for (var i = 0; i < records.length; i++) {
       var added = records[i].addedNodes;
       for (var j = 0; j < added.length; j++) {
@@ -483,7 +549,8 @@
         if (a.textContent.indexOf(label) >= 0) return schedule(true);
       }
     }
-  }).observe(document.body, { childList: true, subtree: true });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 
   ["service-booking:cart-added", "cart:updated", "cart:refresh", "cart:change"].forEach(function (name) {
     document.addEventListener(name, function () {
@@ -495,9 +562,11 @@
     document.querySelectorAll(".sb-cart-held").forEach(function (p) {
       if (p.__sb) p.textContent = heldText(p.__sb);
     });
+    // A hold that just ran out takes its "reserved" note with it.
+    reservedNotes();
   }, 30000);
 
-  if (DEBUG) console.info("[service-booking] cart details embed on");
+  if (DEBUG) console.info("[service-booking] cart embed on");
   // The cart as the page was rendered: cards on first paint, no round trip.
   var inline = document.querySelector("[data-sb-cart-data]");
   if (inline) {

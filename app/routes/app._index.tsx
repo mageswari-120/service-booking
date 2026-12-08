@@ -232,13 +232,16 @@ export default function Services() {
                     onClick={() => navigate(`/app/services/${s.id}`)}
                   >
                     <IndexTable.Cell>
-                      {/* Long product names are truncated so the other columns stay visible. */}
+                      {/* Long product names are truncated so the other columns
+                          stay visible; the full name shows on hover. */}
                       <Box maxWidth="28rem">
-                        <Link url={`/app/services/${s.id}`} monochrome removeUnderline>
-                          <Text as="span" fontWeight="semibold" truncate>
-                            {s.title}
-                          </Text>
-                        </Link>
+                        <div title={s.title}>
+                          <Link url={`/app/services/${s.id}`} monochrome removeUnderline>
+                            <Text as="span" fontWeight="semibold" truncate>
+                              {s.title}
+                            </Text>
+                          </Link>
+                        </div>
                       </Box>
                     </IndexTable.Cell>
                     <IndexTable.Cell>{s.durationMinutes} min</IndexTable.Cell>

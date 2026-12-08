@@ -22,11 +22,17 @@
     } catch (e) {}
   }
 
-  /** "3 / 10 available" (people) or "2 spots left" (bookings); none for 1-per-slot. */
+  /**
+   * "3 / 10 available" (people) or "2 spots left" (bookings); none for
+   * 1-per-slot, and none once a named staff member is chosen: the counts are
+   * the service's seats, not that person's, so "4 / 4" with one stylist read
+   * as four appointments with them.
+   */
   function slotLabel(ctx, slot) {
     var state = ctx.state;
     var total = slot.capacity || state.capacity;
     if (total <= 1) return null;
+    if (state.only && state.only !== "any") return null;
     var text = state.mode === "bookings"
       ? ctx.t("SpotsLeft", { count: slot.remaining })
       : ctx.t("Available", { count: slot.remaining, total: total });

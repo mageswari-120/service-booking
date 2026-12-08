@@ -269,6 +269,32 @@ async function snapshotForHold(
 // ---------------------------------------------------------------------------
 
 /**
+ * End holds at once: the customer removed their booking lines from the cart,
+ * so the seats go back on sale instead of staying blocked until the hold
+ * times out. Only genuine (signed) tokens of `shopDomain`'s services, still
+ * running and not yet turned into a booking. Returns how many were released.
+ */
+export async function releaseHolds(
+  shopDomain: string,
+  tokens: string[],
+  now: Date = new Date(),
+): Promise<number> {
+  const secret = holdSecret();
+  const valid = tokens.filter((t) => verifyHoldToken(t, secret));
+  if (!valid.length) return 0;
+  const { count } = await db.slotHold.updateMany({
+    where: {
+      token: { in: valid },
+      consumedAt: null,
+      expiresAt: { gt: now },
+      service: { shop: { domain: shopDomain } },
+    },
+    data: { expiresAt: now },
+  });
+  return count;
+}
+
+/**
  * How long a hold outlives its expiry. A late checkout (an abandoned-cart
  * email clicked days later) still books without its hold — the orders handler
  * falls back to the variant and the line's start time — but keeps the popup's

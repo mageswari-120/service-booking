@@ -386,7 +386,7 @@ export function parseServiceInput(input: ServiceFormInput): ParseResult {
   } else if (addonProductIds.some((id) => !PRODUCT_GID.test(id))) {
     errors.addonProductIds = "Choose products from this store.";
   } else if (input.shopifyProductId && addonProductIds.includes(input.shopifyProductId)) {
-    errors.addonProductIds = "A service can't be offered as an add-on on its own product.";
+    errors.addonProductIds = "A service can't be an add-on to its own product.";
   }
 
   // Blank means "fall back to the product's own title and description", so an

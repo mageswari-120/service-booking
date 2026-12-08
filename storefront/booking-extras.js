@@ -44,10 +44,19 @@
     }
   }
 
+  /**
+   * The shopper's market country (Liquid `localization.country`), so prices
+   * come back in the currency the product page and cart use, not the shop's.
+   */
+  function market(ctx) {
+    var country = ctx.root.getAttribute("data-country");
+    return country ? { country: country } : null;
+  }
+
   /** /services, fetched once per page (cards, and the popup's total). */
   function loadCards(ctx) {
     if (!cardData) {
-      cardData = ctx.api("/services").then(
+      cardData = ctx.api("/services", market(ctx)).then(
         function (res) { return res.status === 200 ? res.data : null; },
         function () { return null; },
       );
@@ -65,8 +74,12 @@
     var mine = (ctx.state.services || []).filter(function (s) { return s.variantId === id; })[0] || {};
     return loadCards(ctx).then(function (data) {
       var card = (data && data.services || []).filter(function (s) { return s.variantId === id; })[0] || {};
+      // Never total two currencies together: add-on prices are the cart's
+      // (Liquid). If the server's currency differs, leave the total hidden.
+      var cartCurrency = ctx.root.getAttribute("data-currency");
+      var same = !cartCurrency || !data || data.currency === cartCurrency;
       return {
-        price: card.price == null ? null : card.price,
+        price: card.price == null || !same ? null : card.price,
         currency: data && data.currency,
         title: mine.title || card.title || "",
         perPerson: !!mine.perPerson,
@@ -254,7 +267,7 @@
   window.__sbRemoteUpsells = function (ctx, add) {
     var el = ctx.el;
     var variant = ctx.state.variantId;
-    ctx.api("/upsells", { variant: variant }).then(function (res) {
+    ctx.api("/upsells", Object.assign({ variant: variant }, market(ctx))).then(function (res) {
       var items = (res.status === 200 && res.data.items) || [];
       if (!items.length || ctx.state.variantId !== variant) return;
       add(items.map(function (u) {

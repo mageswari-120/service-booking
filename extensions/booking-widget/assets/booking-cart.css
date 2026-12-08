@@ -54,15 +54,21 @@ li.sb-cart-reserved,
   padding: 1rem 0;
 }
 
+/* A clock icon in the text colour (an SVG mask: no font glyph to go missing). */
 .sb-cart-reserved::before,
 .sb-cart-reserved td::before {
   content: "";
   flex: none;
-  width: 0.85rem;
-  height: 0.8rem;
-  border: 1.5px solid currentColor;
-  border-top-width: 3px;
-  border-radius: 2px;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* A booking line's quantity is the seats held: its +/- buttons are hidden. */
+.sb-qty-hidden {
+  visibility: hidden !important;
 }
 
 tr.sb-cart-reserved::before {

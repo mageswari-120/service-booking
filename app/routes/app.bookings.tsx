@@ -273,8 +273,8 @@ export default function Bookings() {
     >
       {emailProblem ? (
         <Box paddingBlockEnd="400">
-          <Banner tone="warning" title="Confirmation emails can't reach customers">
-            <p>{emailProblem}</p>
+          <Banner tone="warning" title={emailProblem.title}>
+            <p>{emailProblem.message}</p>
           </Banner>
         </Box>
       ) : null}

@@ -147,5 +147,12 @@ export function lineMismatch(line: BookingLine, service: LineService, seats: num
   if (service.chargePerPerson && line.quantity < seats) {
     return `Booked for ${seats} people but paid for ${line.quantity}; check the payment before the appointment.`;
   }
+  // The cart's quantity box raised the line after the hold was taken: the
+  // customer paid for more than was reserved (the booking keeps the held seats).
+  const expected = service.chargePerPerson ? seats : 1;
+  if (line.quantity > expected) {
+    const held = `${seats} ${seats === 1 ? "person" : "people"}`;
+    return `Paid for a quantity of ${line.quantity} but only ${held} were reserved; refund the difference or add the seats by hand.`;
+  }
   return null;
 }

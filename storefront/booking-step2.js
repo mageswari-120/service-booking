@@ -166,7 +166,7 @@ import "./booking-step1.js";
     // --- Signature (built here, placed last: the final step before the button)
     var sigNode = null;
     if (state.signature) {
-      var canvas = el("canvas", { class: "sb-sign__pad", "aria-label": t("Signature") });
+      var canvas = el("canvas", { class: "sb-sign__pad", "aria-label": t("Signature"), tabindex: "0" });
       pad = signaturePad(canvas);
       sigNode = field("signature", labelFor(t("Signature"), true), t("SignatureHelp"),
         el("div", { class: "sb-sign" }, [
@@ -276,7 +276,11 @@ import "./booking-step1.js";
       var f = fields[id];
       if (!f) return;
       f.error.textContent = text;
-      if (f.input && f.input.focus) f.input.focus();
+      // The signature pad is a <canvas>: given tabindex so focus lands on it
+      // (and screen readers hear the error), and scrolled into view
+      // because it sits at the bottom of a long step.
+      if (f.input && f.input.scrollIntoView) f.input.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (f.input && f.input.focus) f.input.focus({ preventScroll: true });
     }
 
     function collect() {
@@ -374,8 +378,11 @@ import "./booking-step1.js";
         props[t("AppointmentDate") || "Appointment date"] = ctx.fmt(h.start, {
           weekday: "short", day: "numeric", month: "short", year: "numeric",
         });
+        // The store language's own clock (11:00 AM in English), never the
+        // picker's 12h/24h toggle: that is a display preference, and the cart
+        // showed both styles when it changed between bookings.
         props[t("AppointmentTime") || "Appointment time"] =
-          ctx.formatTime(h.start) + " (" + zoneName(h.start) + ")";
+          ctx.fmt(h.start, { hour: "numeric", minute: "2-digit" }) + " (" + zoneName(h.start) + ")";
         if (h.duration) {
           props[t("Duration") || "Duration"] = t("Minutes", { count: h.duration }) || h.duration + " minutes";
         }
