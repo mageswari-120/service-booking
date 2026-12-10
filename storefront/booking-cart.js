@@ -55,20 +55,24 @@
    * Give back the seats of bookings removed from the cart. The hold tokens
    * seen in this cart are remembered; one gone since the last look was
    * removed, so its hold ends now instead of blocking the slot until it
-   * times out. Only within the same cart (token): a checkout starts a new
-   * cart, and its order still needs the hold it was placed with.
+   * times out. A new cart (token) after a checkout was started (OUT, set
+   * below) releases nothing: that order still needs the hold it was placed
+   * with. Any other new cart does: Shopify may give an emptied cart a new
+   * token.
    */
   function releaseRemoved(cart) {
-    if (!cart || !cart.token) return;
+    if (!cart) return;
     var now = (cart.items || []).map(function (item) {
       return item.properties && item.properties._booking_hold;
     }).filter(Boolean);
     try {
       var saved = JSON.parse(localStorage.getItem(HELD)) || {};
+      var same = saved.cart === cart.token;
       localStorage.setItem(HELD, JSON.stringify({ cart: cart.token, tokens: now }));
-      var gone = saved.cart === cart.token ? saved.tokens.filter(function (k) {
+      var gone = same || !localStorage.getItem(OUT) ? (saved.tokens || []).filter(function (k) {
         return now.indexOf(k) < 0;
       }) : [];
+      if (!same) localStorage.removeItem(OUT);
       if (gone.length) {
         fetch("/apps/booking/hold", {
           method: "POST",
@@ -78,6 +82,12 @@
       }
     } catch (e) {}
   }
+
+  // Checkout started: the next cart (after the order) releases nothing.
+  var OUT = HELD + "-out";
+  document.addEventListener("click", function (e) {
+    if (e.target.closest('[name=checkout],[href*="/checkout"]')) localStorage.setItem(OUT, 1);
+  }, true);
 
   /** The booking lines of a cart (/cart.js, or the page's inline copy). */
   function setCart(cart) {
@@ -503,16 +513,14 @@
 
     var cards = document.querySelectorAll(".sb-cart-card").length;
     var notes = document.querySelectorAll(".sb-cart-for").length;
+    // Bookings / cards shown / product notes / bookings with no line found
+    // (tried: line key, ?variant= link, product link).
     var log = bookings.length + "/" + cards + "/" + notes + "/" + missing.join();
     // Diagnostics only with ?sb_debug in the URL: reviewers and shoppers
     // shouldn't see app messages in the console.
     if (DEBUG && log !== lastLog) {
       lastLog = log;
-      console.info("[service-booking] cart:", bookings.length, "bookings,", cards, "shown,", notes, "notes");
-      missing.forEach(function (name) {
-        // Tried: line key, ?variant= link, product link.
-        console.info("[service-booking] cart: no line found for", name);
-      });
+      console.info("[service-booking] cart", log);
     }
   }
 
@@ -566,7 +574,6 @@
     reservedNotes();
   }, 30000);
 
-  if (DEBUG) console.info("[service-booking] cart embed on");
   // The cart as the page was rendered: cards on first paint, no round trip.
   var inline = document.querySelector("[data-sb-cart-data]");
   if (inline) {

@@ -2,6 +2,9 @@ name = "remix"
 roles = ["frontend", "backend"]
 webhooks_path = "/webhooks/app/uninstalled"
 
+# The CLIs run through node directly, not npx: on Windows the CLI starts
+# npx.cmd in a way that makes it look for npm under this project's
+# node_modules ("Cannot find module ...\node_modules\npm\bin\npx-cli.js").
 [commands]
-predev = "npx prisma generate"
-dev = "npx prisma migrate deploy && npx remix vite:dev"
+predev = "node node_modules/prisma/build/index.js generate"
+dev = "node node_modules/prisma/build/index.js migrate deploy && node node_modules/@remix-run/dev/dist/cli.js vite:dev"

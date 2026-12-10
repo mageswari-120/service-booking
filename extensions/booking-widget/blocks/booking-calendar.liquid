@@ -4,22 +4,16 @@
   cards ("Service cards", default) — the same popup as a service's product
     page (snippets/booking-popup.liquid, driven by booking.js): service
     cards → staff, calendar and times → details and add-ons → cart. It
-    starts on this product's selected service (scope "Current product" on a
-    bookable product) or the shop's service_booking.default_variant (written
-    by the app with service_count); without either it falls back to the
-    month layout.
+    starts on the shop's service_booking.default_variant (written by the
+    app with service_count); without it, it falls back to the month layout.
 
   month ("Month overview") — a month view of every
-  bookable service (or only this product's), one chip per service per day.
+  bookable service, one chip per service per day.
   A chip opens that day's times; "Continue to Book" runs the same details →
   hold → cart flow as the product popup (booking-step2.js).
   Script: booking-calendar.js (source: storefront/booking-calendar.js).
 {%- endcomment -%}
 {%- liquid
-  assign product_id = ''
-  if block.settings.scope == 'product' and product
-    assign product_id = product.id
-  endif
   assign label = block.settings.button_label | default: 'Book now'
   assign heading = block.settings.heading | default: 'Book an appointment'
   assign sb_add_label = 'booking.add_to_cart' | t
@@ -29,15 +23,7 @@
 
   assign sb_start = ''
   if block.settings.layout != 'month'
-    if block.settings.scope == 'product' and product
-      assign sb_own = product.selected_or_first_available_variant
-      if sb_own.metafields.service_booking.bookable == true
-        assign sb_start = sb_own.id
-      endif
-    endif
-    if sb_start == blank
-      assign sb_start = shop.metafields.service_booking.default_variant.value
-    endif
+    assign sb_start = shop.metafields.service_booking.default_variant.value
   endif
 -%}
 {%- if sb_start != blank -%}
@@ -61,11 +47,9 @@
   class="sb-booking sb-bcal"
   data-sb-cal
   data-proxy="/apps/booking"
-  data-product="{{ product_id }}"
   data-step2-src="{{ 'booking-step2.js' | asset_url }}"
   data-after-add="{{ block.settings.after_add }}"
   data-week-start="{{ block.settings.week_start }}"
-  data-max-chips="{{ block.settings.max_chips }}"
   data-i18n-loading="{{ 'booking.loading' | t }}"
   data-i18n-error="{{ 'booking.error' | t }}"
   data-i18n-close="{{ 'booking.close' | t }}"
@@ -142,17 +126,6 @@
       "default": "cards"
     },
     {
-      "type": "select",
-      "id": "scope",
-      "label": "Services shown",
-      "info": "Current product: on a product page, Service cards starts on that product's service and Month overview shows only its services. Elsewhere it falls back to all services.",
-      "options": [
-        { "value": "all", "label": "All services" },
-        { "value": "product", "label": "Current product" }
-      ],
-      "default": "all"
-    },
-    {
       "type": "text",
       "id": "button_label",
       "label": "Button label",
@@ -180,16 +153,6 @@
         { "value": "page", "label": "Go to cart page" }
       ],
       "default": "drawer"
-    },
-    {
-      "type": "range",
-      "id": "max_chips",
-      "label": "Services shown per day",
-      "info": "More are behind a \"+ more\" link.",
-      "min": 1,
-      "max": 8,
-      "step": 1,
-      "default": 3
     },
     {
       "type": "select",
