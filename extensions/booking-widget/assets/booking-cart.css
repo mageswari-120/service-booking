@@ -54,6 +54,25 @@ li.sb-cart-reserved,
   padding: 1rem 0;
 }
 
+/* In a theme whose line row is a flex/grid row (e.g. div.card.flex-row), the
+   note gets its own full-width line under the item instead of a column. */
+:has(> div.sb-cart-reserved) {
+  flex-wrap: wrap;
+}
+
+/* That row's details column (the "line" the note was placed after) keeps its
+   place beside the image instead of wrapping under it too. */
+:has(> div.sb-cart-reserved) > [class*="cart-item" i] {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+div.sb-cart-reserved {
+  flex: 0 0 100%;
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
 /* A clock icon in the text colour (an SVG mask: no font glyph to go missing). */
 .sb-cart-reserved::before,
 .sb-cart-reserved td::before {
