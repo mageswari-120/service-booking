@@ -1,0 +1,26 @@
+Service Booking adds bookable services to the online store through a theme app extension. It uses Shopify login only, so no separate account is needed.
+
+DEMO STORE (already set up)
+Store: https://highvariant-test1.myshopify.com
+Storefront password: <STOREFRONT PASSWORD>
+
+Customer flow on the demo store:
+1. Open https://highvariant-test1.myshopify.com/products/rooftop-yoga-morning-flow
+2. Click Add to cart. The booking calendar opens. Pick a date and a time, and choose how many people will attend.
+3. Click Add to cart again. The cart shows the appointment date, time, duration and party size, and the slot is held while you check out.
+4. Check out with the test payment method (Bogus Gateway: card number 1, any name, any future date, any CVV).
+5. The booking now appears in the app under Bookings, and the customer gets a confirmation email.
+Other services are under Services in the store menu. The homepage "Book now" button opens a popup listing every service. On Signature Cut & Finish you can also pick a stylist and add an add-on such as an Olaplex treatment.
+
+MERCHANT FLOW (install on your own test store)
+1. Install the app. It opens on the Services page in the Shopify admin.
+2. Click New service, choose a product, set the duration, opening days and hours and the capacity per time slot, then click Save.
+3. On the Services page, click Add widget to theme. The theme editor opens with the Book a time block; click Save. Then click Show booking details in cart and turn on the app embed.
+4. Optional: add people under Staff and assign them to the service, then set "Customers choose staff" on the service.
+5. Open the product in your store and book it as in the customer flow above.
+6. Bookings shows every booking. Cancel booking frees the time and emails the customer; cancelling the Shopify order also cancels its booking.
+
+NOTES
+- A booking is created when the order is created (orders/create webhook), so a test order is needed to see it in Bookings.
+- The app reads customer name, email and phone from orders only to create the booking and send its confirmation.
+- The app has no paid plans and does not use Shopify Billing.
