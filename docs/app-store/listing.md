@@ -29,7 +29,7 @@ Order follows the English listing form in the Partner Dashboard. Character count
     5. `Bookings list in the admin` – app Bookings page
 11. **Integrations:** leave empty.
 12. **Support:** Support email address → your team's support inbox. Portal and phone optional.
-13. **Resources → Privacy policy URL:** required. The app has no privacy page yet; publish one (e.g. on wedesigntech.com) or add one to the app. Other links optional.
+13. **Resources → Privacy policy URL:** `https://service-booking-eyd4.onrender.com/privacy` (live once main is deployed to Render; set SUPPORT_EMAIL on Render so the page shows your contact address).
 
 ## Pricing details
 14. **Plans:** click **Manage** and add one **public** plan: name `Free`, price $0, features e.g. "Unlimited services, staff and bookings". The app does not charge (no Billing API code).
