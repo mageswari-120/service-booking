@@ -71,6 +71,7 @@
       mode: "people",
       minSeats: 1,
       maxSeats: null,
+      perPerson: true, // the service is charged once per person (cart line quantity = party size)
       duration: 0,
       questions: [],
       signature: false,
@@ -573,6 +574,10 @@
       state.mode = d.mode || "people";
       state.minSeats = d.minSeats || 1;
       state.maxSeats = d.maxSeats || null;
+      // Priced per booking unless the service says per person: the hold adds
+      // one line then, whatever the party size, so the total must not multiply.
+      var me = (d.services || []).filter(function (s) { return String(s.variantId) === String(state.variantId); })[0];
+      if (me) state.perPerson = !!me.perPerson;
       state.duration = d.duration || 0;
       state.questions = d.questions || [];
       state.signature = !!d.signature;
@@ -628,10 +633,10 @@
 
     function total() {
       // Appointments are free: only the product is charged. In self mode the
-      // product is the booked line, one per seat; an add-on's service variant
+      // product is the booked line, one per seat when priced per person; an add-on's service variant
       // is never added to the cart. Ticked add-on products are added on top.
       var extra = step2 && step2.extraTotal ? step2.extraTotal() : 0;
-      if (self) return Number(root.dataset.servicePrice) * seats() + extra;
+      if (self) return Number(root.dataset.servicePrice) * (state.perPerson ? seats() : 1) + extra;
       var id = formValue("id");
       return (Number(prices[id]) || 0) * (Number(formValue("quantity")) || 1) + extra;
     }
