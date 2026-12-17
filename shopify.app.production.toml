@@ -57,5 +57,10 @@ api_version = "2026-10"
   uri = "/webhooks/shop/redact"
   compliance_topics = [ "shop/redact" ]
 
+[network_access]
+# Storefront code only calls the app proxy (/apps/booking) and the shop's own
+# cart API, both on the store's domain; extension assets are served by Shopify.
+allowed_sources = []
+
 [build]
 automatically_update_urls_on_dev = false
