@@ -1,68 +1,24 @@
-import { useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
-import { Form, useActionData, useLoaderData } from "@remix-run/react";
-import {
-  AppProvider as PolarisAppProvider,
-  Button,
-  Card,
-  FormLayout,
-  Page,
-  Text,
-  TextField,
-} from "@shopify/polaris";
-import polarisTranslations from "@shopify/polaris/locales/en.json";
-import polarisStyles from "@shopify/polaris/build/esm/styles.css?url";
+import { redirect } from "@remix-run/node";
 
 import { login } from "../../shopify.server";
 
-import { loginErrorMessage } from "./error.server";
+/**
+ * No login form: App Store requirement 2.3.1 forbids asking merchants to type
+ * their myshopify.com domain. A request that already carries `?shop=` (sent by
+ * a Shopify surface) still goes through `login`, which redirects into OAuth;
+ * anything else lands on the public page, which says to open the app from the
+ * Shopify admin.
+ */
+async function handle(request: Request) {
+  if (new URL(request.url).searchParams.get("shop")) {
+    // Throws the OAuth redirect for a valid shop; returns errors otherwise.
+    await login(request);
+  }
 
-export const links = () => [{ rel: "stylesheet", href: polarisStyles }];
-
-export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const errors = loginErrorMessage(await login(request));
-
-  return { errors, polarisTranslations };
-};
-
-export const action = async ({ request }: ActionFunctionArgs) => {
-  const errors = loginErrorMessage(await login(request));
-
-  return {
-    errors,
-  };
-};
-
-export default function Auth() {
-  const loaderData = useLoaderData<typeof loader>();
-  const actionData = useActionData<typeof action>();
-  const [shop, setShop] = useState("");
-  const { errors } = actionData || loaderData;
-
-  return (
-    <PolarisAppProvider i18n={loaderData.polarisTranslations}>
-      <Page>
-        <Card>
-          <Form method="post">
-            <FormLayout>
-              <Text variant="headingMd" as="h2">
-                Log in
-              </Text>
-              <TextField
-                type="text"
-                name="shop"
-                label="Shop domain"
-                helpText="example.myshopify.com"
-                value={shop}
-                onChange={setShop}
-                autoComplete="on"
-                error={errors.shop}
-              />
-              <Button submit>Log in</Button>
-            </FormLayout>
-          </Form>
-        </Card>
-      </Page>
-    </PolarisAppProvider>
-  );
+  throw redirect("/");
 }
+
+export const loader = ({ request }: LoaderFunctionArgs) => handle(request);
+
+export const action = ({ request }: ActionFunctionArgs) => handle(request);
