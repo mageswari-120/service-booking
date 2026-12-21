@@ -1,0 +1,71 @@
+# DEVELOPMENT config — the "Service Booking Dev" app (WeDesignTech org).
+#
+# This is the default config (`shopify app config use dev`), so plain
+# `npm run dev` / `shopify app dev` use this app and never the app under
+# App Store review (shopify.app.wedesigntech.toml).
+#
+# The server runs on your machine: `shopify app dev` opens a tunnel and,
+# because automatically_update_urls_on_dev = true, rewrites the URLs below
+# (application_url, redirect_urls, app_proxy url) to that tunnel each run.
+# The localhost values are placeholders only.
+#
+# The database is the one in .env (Supabase project service-booking-dev).
+#
+# Keep scopes, app proxy and webhooks in step with shopify.app.wedesigntech.toml.
+
+client_id = "a7a69748ec8cc991c3d60844b508ace3"
+name = "Service Booking Dev"
+application_url = "https://localhost"
+embedded = true
+
+[access_scopes]
+scopes = "read_products,write_products,read_orders,write_app_proxy"
+
+[auth]
+redirect_urls = [ "https://localhost/auth/callback" ]
+
+[app_proxy]
+url = "https://localhost/proxy"
+subpath = "booking"
+prefix = "apps"
+
+[webhooks]
+# Keep in step with ApiVersion in app/shopify.server.ts.
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  uri = "/webhooks/app/uninstalled"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/scopes_update" ]
+  uri = "/webhooks/app/scopes_update"
+
+  # Needs Protected customer data (Name, Email, Phone) selected for this dev
+  # app in the Dev Dashboard → API access before Shopify will register these.
+  [[webhooks.subscriptions]]
+  topics = [ "orders/create" ]
+  uri = "/webhooks/orders/create"
+
+  [[webhooks.subscriptions]]
+  topics = [ "orders/cancelled" ]
+  uri = "/webhooks/orders/cancelled"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/customers/data_request"
+  compliance_topics = [ "customers/data_request" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/customers/redact"
+  compliance_topics = [ "customers/redact" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/shop/redact"
+  compliance_topics = [ "shop/redact" ]
+
+[network_access]
+allowed_sources = []
+
+[build]
+include_config_on_deploy = true
+automatically_update_urls_on_dev = true
