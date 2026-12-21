@@ -7,7 +7,9 @@
 # The server runs on your machine: `shopify app dev` opens a tunnel and,
 # because automatically_update_urls_on_dev = true, rewrites the URLs below
 # (application_url, redirect_urls, app_proxy url) to that tunnel each run.
-# The localhost values are placeholders only.
+# The Render URLs below are placeholders only: Shopify rejects webhook URIs on
+# hosts it cannot reach (localhost, shopify.dev). Never release this app
+# without `shopify app dev` having rewritten them.
 #
 # The database is the one in .env (Supabase project service-booking-dev).
 #
@@ -15,17 +17,17 @@
 
 client_id = "a7a69748ec8cc991c3d60844b508ace3"
 name = "Service Booking Dev"
-application_url = "https://localhost"
+application_url = "https://service-booking-eyd4.onrender.com"
 embedded = true
 
 [access_scopes]
 scopes = "read_products,write_products,read_orders,write_app_proxy"
 
 [auth]
-redirect_urls = [ "https://localhost/auth/callback" ]
+redirect_urls = [ "https://service-booking-eyd4.onrender.com/auth/callback" ]
 
 [app_proxy]
-url = "https://localhost/proxy"
+url = "https://service-booking-eyd4.onrender.com/proxy"
 subpath = "booking"
 prefix = "apps"
 
@@ -67,5 +69,4 @@ api_version = "2026-10"
 allowed_sources = []
 
 [build]
-include_config_on_deploy = true
 automatically_update_urls_on_dev = true
