@@ -13,12 +13,29 @@
  * shared by every shop), so they see a plain MERCHANT_* line instead.
  */
 
+export interface EmailAttachment {
+  filename: string;
+  /** The file's text; base64-encoded for the API. */
+  content: string;
+  /** e.g. "text/calendar; charset=utf-8; method=REQUEST". */
+  contentType?: string;
+}
+
 export interface OutgoingEmail {
   to: string;
   subject: string;
   html: string;
   text: string;
   replyTo?: string | null;
+  /**
+   * The name the email appears to come from — the merchant's shop name. The
+   * address itself stays on our verified sending domain (a merchant's own
+   * domain isn't verified with our mail provider, so sending as them would
+   * fail SPF and land in spam), but the customer sees the shop they booked
+   * with rather than ours.
+   */
+  fromName?: string | null;
+  attachments?: EmailAttachment[];
 }
 
 export type SendResult = { ok: true; id: string | null } | { ok: false; skipped?: boolean; error: string };
@@ -56,6 +73,29 @@ function senderAddress(): string | null {
 
 function isTestSender(from: string): boolean {
   return /@resend\.dev>?\s*$/i.test(from);
+}
+
+/**
+ * Put the shop's name in front of our sending address, so the customer sees
+ * "Yogababble <bookings@...>" rather than our own brand.
+ *
+ * The name is sanitised rather than trusted: it comes from the merchant's
+ * Shopify settings, and a stray angle bracket, quote or newline in a From
+ * header would either break the header or let someone forge an address into
+ * it. Returns the original sender when there is no usable name.
+ */
+export function applyFromName(from: string, name?: string | null): string {
+  if (!name) return from;
+  const address = from.match(/<([^>]+)>/)?.[1] ?? from.trim();
+  const clean = name
+    .replace(/[\r\n]+/g, " ")
+    .replace(/["<>]/g, "")
+    .trim()
+    .slice(0, 78);
+  if (!clean) return from;
+  // RFC 5322 specials have to be inside a quoted string to stay legal.
+  const display = /[(),:;@\\[\].]/.test(clean) ? `"${clean}"` : clean;
+  return `${display} <${address}>`;
 }
 
 /**
@@ -123,12 +163,21 @@ export async function sendEmail(email: OutgoingEmail): Promise<SendResult> {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from,
+        from: applyFromName(from, email.fromName),
         to: [email.to],
         subject: email.subject,
         html: email.html,
         text: email.text,
         ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+        ...(email.attachments?.length
+          ? {
+              attachments: email.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content, "utf8").toString("base64"),
+                ...(a.contentType ? { content_type: a.contentType } : {}),
+              })),
+            }
+          : {}),
       }),
       signal: AbortSignal.timeout(8000),
     });

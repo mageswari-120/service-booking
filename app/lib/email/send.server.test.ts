@@ -1,6 +1,46 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { emailSetupNotice, emailSetupProblem } from "./send.server";
+import { applyFromName, emailSetupNotice, emailSetupProblem } from "./send.server";
+
+describe("applyFromName", () => {
+  it("puts the shop's name in front of our sending address", () => {
+    expect(applyFromName("Bookings <bookings@mail.example.com>", "Yogababble")).toBe(
+      "Yogababble <bookings@mail.example.com>",
+    );
+  });
+
+  it("keeps the address when the sender is bare", () => {
+    expect(applyFromName("bookings@mail.example.com", "Yogababble")).toBe(
+      "Yogababble <bookings@mail.example.com>",
+    );
+  });
+
+  it("leaves the sender alone when there is no usable name", () => {
+    const from = "Bookings <bookings@mail.example.com>";
+    expect(applyFromName(from)).toBe(from);
+    expect(applyFromName(from, null)).toBe(from);
+    expect(applyFromName(from, "   ")).toBe(from);
+  });
+
+  it("quotes a name holding characters a From header reserves", () => {
+    expect(applyFromName("Bookings <bookings@mail.example.com>", "Patel, Singh & Co.")).toBe(
+      '"Patel, Singh & Co." <bookings@mail.example.com>',
+    );
+  });
+
+  it("cannot be used to forge an address or inject a header", () => {
+    const forged = applyFromName(
+      "Bookings <bookings@mail.example.com>",
+      'Evil" <attacker@evil.com>\r\nBcc: victim@example.com',
+    );
+    // The name is defanged into a quoted string: no second address can escape
+    // it, and no newline can start a header of its own.
+    expect(forged).not.toMatch(/[\r\n]/);
+    expect(forged).not.toContain("<attacker@evil.com>");
+    expect(forged.endsWith("<bookings@mail.example.com>")).toBe(true);
+    expect(forged.startsWith('"')).toBe(true);
+  });
+});
 
 describe("emailSetupProblem", () => {
   afterEach(() => {

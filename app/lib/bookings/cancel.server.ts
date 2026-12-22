@@ -1,5 +1,6 @@
 import db from "../../db.server";
 import { renderBookingCancellation } from "../email/booking-cancellation";
+import { buildBookingIcs, ICS_FILENAME, icsContentType } from "../email/calendar";
 import { sendEmail } from "../email/send.server";
 import { resolveTimezone } from "../shop.server";
 
@@ -62,12 +63,31 @@ export async function sendCancellationEmail(
     bookingId: booking.id,
     customerName: booking.customerName,
   });
+  // Same UID as the confirmation's file, so this removes that event rather
+  // than leaving a stale one in the customer's calendar.
+  const ics = buildBookingIcs({
+    bookingId: booking.id,
+    shopName: opts.shopName,
+    serviceTitle: booking.lineTitle ?? booking.service.title,
+    startsAt: booking.startsAt,
+    endsAt: booking.endsAt,
+    seats: booking.seats,
+    staffName: booking.staff?.name ?? null,
+    orderName: booking.shopifyOrderName,
+    organizerEmail: booking.shop.contactEmail,
+    customerName: booking.customerName,
+    customerEmail: booking.customerEmail,
+    cancelled: true,
+  });
+
   const sent = await sendEmail({
     to: booking.customerEmail,
     subject: email.subject,
     html: email.html,
     text: email.text,
     replyTo: booking.shop.contactEmail,
+    fromName: opts.shopName,
+    attachments: [{ filename: ICS_FILENAME, content: ics, contentType: icsContentType(true) }],
   });
   if (!sent.ok) {
     console.error(`[bookings] cancellation email for ${booking.id} not sent: ${sent.error}`);

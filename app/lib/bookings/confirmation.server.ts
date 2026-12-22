@@ -1,5 +1,6 @@
 import db from "../../db.server";
 import { parseAnswers } from "../booking/details";
+import { buildBookingIcs, ICS_FILENAME, icsContentType } from "../email/calendar";
 import { renderBookingConfirmation } from "../email/booking-confirmation";
 import { sendEmail } from "../email/send.server";
 import { resolveTimezone } from "../shop.server";
@@ -76,12 +77,30 @@ export async function sendBookingConfirmation(
     answers: parseAnswers(booking.intakeAnswers),
     signed: !!booking.signaturePng,
   });
+  // Attached so the appointment goes straight into the customer's calendar.
+  const ics = buildBookingIcs({
+    bookingId: booking.id,
+    shopName: opts.shopName,
+    serviceTitle: booking.lineTitle ?? booking.service.title,
+    startsAt: booking.startsAt,
+    endsAt: booking.endsAt,
+    seats: booking.seats,
+    staffName: booking.staff?.name ?? null,
+    orderName: booking.shopifyOrderName,
+    organizerEmail: booking.shop.contactEmail,
+    customerName: booking.customerName,
+    customerEmail: booking.customerEmail,
+  });
+
   const sent = await sendEmail({
     to: booking.customerEmail,
     subject: email.subject,
     html: email.html,
     text: email.text,
+    // The customer replies to the merchant, not to us.
     replyTo: booking.shop.contactEmail,
+    fromName: opts.shopName,
+    attachments: [{ filename: ICS_FILENAME, content: ics, contentType: icsContentType() }],
   });
   if (!sent.ok) {
     console.error(`[bookings] confirmation email for ${booking.id} not sent: ${sent.error}`);
