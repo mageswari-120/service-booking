@@ -7,8 +7,15 @@ import {
 } from "@remix-run/node";
 import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
+import { startScheduler } from "./lib/scheduler.server";
 
 export const streamTimeout = 5000;
+
+// This module is loaded once when the server starts, which is where the
+// reminder scheduler belongs: it must run whether or not anyone is visiting.
+// It is a no-op when REMINDER_POLL_MINUTES=0 (hosts driving reminders with an
+// external cron against POST /tasks/reminders).
+startScheduler();
 
 export default async function handleRequest(
   request: Request,

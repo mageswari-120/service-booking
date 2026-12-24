@@ -49,6 +49,10 @@ model Session {
 model Shop {
   id             String   @id @default(cuid())
   domain         String   @unique
+  /// The store's display name, kept so background work (reminder emails) can
+  /// name the shop without an Admin API call. Null until the merchant opens
+  /// the app once.
+  name           String?
   timezone       String   @default("UTC")
   planHandle     String?
   contactEmail   String?
@@ -335,6 +339,9 @@ model Booking {
   /// Why the last confirmation email failed (shown in the admin); null once sent.
   confirmationError  String?
   reminderSentAt     DateTime?
+  /// Why the last reminder email failed; null once sent. The reminder is
+  /// retried on later passes until the appointment starts.
+  reminderError      String?
   cancelledAt        DateTime?
 
   createdAt DateTime @default(now())
@@ -343,6 +350,8 @@ model Booking {
   // Makes the orders/create handler idempotent across webhook retries
   @@unique([shopifyOrderId, shopifyLineItemId])
   @@index([shopId, startsAt])
+  // Reminder passes: bookings with no reminder yet that start soon.
+  @@index([reminderSentAt, startsAt])
   @@index([serviceId, startsAt, status])
   @@index([staffId, startsAt])
 }

@@ -5,6 +5,7 @@ import db from "../db.server";
 const SHOP_QUERY = `#graphql
   query ServiceBookingShop {
     shop {
+      name
       ianaTimezone
       contactEmail
     }
@@ -25,15 +26,19 @@ export async function getOrCreateShop(
 ): Promise<{ id: string; domain: string; timezone: string }> {
   let timezone: string | undefined;
   let contactEmail: string | undefined;
+  let name: string | undefined;
 
   if (admin) {
     try {
       const response = await admin.graphql(SHOP_QUERY);
       const body = (await response.json()) as {
-        data?: { shop?: { ianaTimezone?: string; contactEmail?: string } };
+        data?: { shop?: { name?: string; ianaTimezone?: string; contactEmail?: string } };
       };
       timezone = body.data?.shop?.ianaTimezone ?? undefined;
       contactEmail = body.data?.shop?.contactEmail ?? undefined;
+      // Stored so background work (reminder emails) can name the shop without
+      // an Admin API call: it has no request, and so no admin context.
+      name = body.data?.shop?.name ?? undefined;
     } catch (error) {
       // A failed shop lookup must not block the request. An existing row keeps
       // its stored zone; a new row falls back to UTC and is corrected on the
@@ -48,10 +53,12 @@ export async function getOrCreateShop(
       domain,
       timezone: timezone ?? "UTC",
       contactEmail,
+      name,
     },
     update: {
       ...(timezone ? { timezone } : {}),
       ...(contactEmail ? { contactEmail } : {}),
+      ...(name ? { name } : {}),
       uninstalledAt: null,
     },
     select: { id: true, domain: true, timezone: true },
