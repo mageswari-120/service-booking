@@ -20,8 +20,9 @@
  *   ctx.extraItems  — () => the product line the service is an add-on to; the
  *                     booking's properties go on it (the service variant
  *                     itself isn't added: appointments are free)
+ *   ctx.added       — called once the booking is in the cart: clear the choice
  *   ctx.done        — after the cart add; default: go to /cart
- *   ctx.initial     — { seats, answers } to prefill with, from a card this one
+ *   ctx.initial     — { seats, answers, staff } to prefill with, from a card this one
  *                     replaced (the signature is never carried over)
  * Returns { submit, empty, seats, values, extraTotal } — `empty` when no fields
  * were rendered; `values()` reports what has been filled in so far;
@@ -471,6 +472,11 @@ import "./booking-step1.js";
         return res;
       }).then(function (res) {
         if (res.ok) {
+          // In the cart now: that hold belongs to its line. Adding again must
+          // not release it, and the caller clears the chosen time so a repeat
+          // click can't add the same booking twice.
+          lastHold = null;
+          if (ctx.added) ctx.added();
           if (ctx.done) return ctx.done();
           if (drawerMode) {
             return res.json().then(function (cart) {
@@ -574,7 +580,7 @@ import "./booking-step1.js";
         var input = fields[q.id] && fields[q.id].input;
         if (input) answers[q.id] = q.type === "checkbox" ? input.checked : input.value;
       });
-      return { seats: seats, answers: answers };
+      return { seats: seats, answers: answers, staff: staffPick ? staffPick.value() : null };
     }
 
     return {

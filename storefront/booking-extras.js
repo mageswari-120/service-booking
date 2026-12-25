@@ -307,6 +307,9 @@
     var pick = state.only && isFree(state.only)
       ? state.only
       : optional ? "any" : open.length === 1 ? open[0].id : null;
+    // Picked on the card this one replaced (a theme re-render), if still free.
+    var before = ctx.initial && ctx.initial.staff;
+    if (open.some(function (p) { return p.id === before; })) pick = before;
     var error = el("p", { class: "sb-field__error", role: "alert" });
     var group = el("div", { class: "sb-staff", role: "radiogroup", "aria-label": t("ChooseStaff") || "Choose staff" });
     var buttons = [];

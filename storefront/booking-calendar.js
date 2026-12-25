@@ -417,6 +417,7 @@
             back: function () {
               renderPop(service);
             },
+            added: closePop,
             taken: function () {
               closePop();
               delete cache[data.month];

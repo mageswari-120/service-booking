@@ -28,6 +28,8 @@
   var CART = '[id*="cart" i],[class*="cart" i],cart-drawer,cart-items,form[action*="/cart"]';
   var LINE = 'li,tr,[class*="cart-item" i],[class*="line-item" i],[class*="cart__item" i],[class*="cartitem" i]';
   var OURS = "[data-sb-card],[data-sb-addon],[data-sb-booking],[data-sb-cal],script,template";
+  var KEY = "data-sb-key"; // on our nodes: the cart line they describe
+  var CLAIM = "data-sb-line"; // on a theme's line: the booking shown in it
   var bookings = []; // [{ key, variant, qty, props: [[name, value]], expires }]
   var lastFetch = 0;
   var fetching = null;
@@ -242,6 +244,10 @@
     return out;
   }
 
+  function keyOf(node) {
+    return node.getAttribute(KEY);
+  }
+
   function all(sel) {
     return Array.prototype.slice.call(document.querySelectorAll(sel));
   }
@@ -306,7 +312,7 @@
   /** Card (+ held line) right after `after`, both tagged with the line key. */
   function place(b, after) {
     var card = el("div", "sb-cart-card");
-    card.setAttribute("data-sb-key", b.key);
+    card.setAttribute(KEY, b.key);
     b.props.forEach(function (p) {
       var row = el("div", "sb-cart-row");
       row.appendChild(el("span", "", p[0] + ":"));
@@ -317,17 +323,17 @@
     if (showHold && b.expires) {
       var held = el("p", "sb-cart-held", heldText(b));
       held.__sb = b;
-      held.setAttribute("data-sb-key", b.key);
+      held.setAttribute(KEY, b.key);
       card.parentNode.insertBefore(held, card.nextSibling);
     }
   }
 
   /** Claim `entry`'s line for `b` and show its card, unless already shown. */
   function claim(b, entry) {
-    var owner = entry.line.getAttribute("data-sb-line");
+    var owner = entry.line.getAttribute(CLAIM);
     if (owner === b.key) return lockQty(entry.line);
     if (owner) return; // another booking's line
-    entry.line.setAttribute("data-sb-line", b.key);
+    entry.line.setAttribute(CLAIM, b.key);
     place(b, anchorAfter(entry));
     lockQty(entry.line);
   }
@@ -339,6 +345,14 @@
    * order webhook flags a changed quantity anyway, for themes this misses.
    */
   function lockQty(line) {
+    // The line may be only the details column (Dawn's td.cart-item__details):
+    // go up to the row that also holds the quantity box, still one product.
+    for (var n = line; n && !n.matches(STOP) && single(n); n = n.parentElement) {
+      if (n.querySelector(QTY)) {
+        line = n;
+        break;
+      }
+    }
     if (!line) return;
     line.querySelectorAll("input").forEach(function (input) {
       if (input.matches(QTY)) input.readOnly = true;
@@ -374,11 +388,11 @@
       keys[b.key] = 1;
     });
     all("[data-sb-key]").forEach(function (n) {
-      if (!keys[n.getAttribute("data-sb-key")]) n.remove();
+      if (!keys[keyOf(n)]) n.remove();
     });
     all("[data-sb-line]").forEach(function (line) {
-      var k = line.getAttribute("data-sb-line");
-      if (!keys[k] || !line.querySelector('[data-sb-key="' + k + '"]')) line.removeAttribute("data-sb-line");
+      var k = line.getAttribute(CLAIM);
+      if (!keys[k] || !line.querySelector('[data-sb-key="' + k + '"]')) line.removeAttribute(CLAIM);
     });
     all("[data-sb-for]").forEach(function (line) {
       var left = line.getAttribute("data-sb-for").split(" ").filter(function (k) {
@@ -399,7 +413,7 @@
     });
     var roots = new Map(); // cart root -> its last card
     all(".sb-cart-card").forEach(function (card) {
-      if (!live[card.getAttribute("data-sb-key")]) return;
+      if (!live[keyOf(card)]) return;
       roots.set(cartRoot(card) || document.body, card);
     });
     var have = new Set();
@@ -411,7 +425,9 @@
     if (!showReserved) return;
     roots.forEach(function (card, root) {
       if (have.has(root)) return;
-      addReserved(card.closest(LINE) || card.closest("[data-sb-line]") || card.parentElement);
+      // A table's row, not its details cell: a note inside the row was
+      // squeezed in as an extra column.
+      addReserved(card.closest("tr") || card.closest(LINE) || card.closest("[data-sb-line]") || card.parentElement);
     });
   }
 
@@ -466,7 +482,7 @@
         return b.key;
       });
       var lines = findGuess(list[0]).filter(function (entry) {
-        var owner = entry.line.getAttribute("data-sb-line");
+        var owner = entry.line.getAttribute(CLAIM);
         return !owner || keys.indexOf(owner) >= 0;
       });
       if (!lines.length) list.forEach(function (b) {
@@ -503,7 +519,7 @@
           return p[1];
         }).join(" · ");
         var note = el("p", "sb-cart-for", t("For", { when: when, service: b.title }));
-        note.setAttribute("data-sb-key", b.key);
+        note.setAttribute(KEY, b.key);
         var after = anchorAfter(entry);
         after.parentNode.insertBefore(note, after.nextSibling);
       });
@@ -511,8 +527,8 @@
 
     reservedNotes();
 
-    var cards = document.querySelectorAll(".sb-cart-card").length;
-    var notes = document.querySelectorAll(".sb-cart-for").length;
+    var cards = all(".sb-cart-card").length;
+    var notes = all(".sb-cart-for").length;
     // Bookings / cards shown / product notes / bookings with no line found
     // (tried: line key, ?variant= link, product link).
     var log = bookings.length + "/" + cards + "/" + notes + "/" + missing.join();
@@ -567,7 +583,7 @@
   });
 
   setInterval(function () {
-    document.querySelectorAll(".sb-cart-held").forEach(function (p) {
+    all(".sb-cart-held").forEach(function (p) {
       if (p.__sb) p.textContent = heldText(p.__sb);
     });
     // A hold that just ran out takes its "reserved" note with it.

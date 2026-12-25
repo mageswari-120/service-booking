@@ -248,6 +248,7 @@ export default function Bookings() {
 
   return (
     <Page
+      fullWidth
       title="Bookings"
       subtitle={`${total} total · times shown in ${viewerZone ? `your local time (${viewerZone})` : timezone}`}
     >
@@ -349,11 +350,12 @@ export default function Bookings() {
                           {b.emailSent ? "Sent" : "Not sent"}
                         </Badge>
                         {!b.emailSent && b.emailError ? (
-                          <span title={b.emailError} style={{ display: "block", maxWidth: 220 }}>
-                            <Text as="span" variant="bodySm" tone="critical" truncate>
+                          // Wrapped, not cut off: the reason is what the merchant needs.
+                          <div style={{ whiteSpace: "normal", width: 220, overflowWrap: "anywhere" }}>
+                            <Text as="span" variant="bodySm" tone="critical">
                               {b.emailError}
                             </Text>
-                          </span>
+                          </div>
                         ) : null}
                         <ResendEmailButton bookingId={b.id} sent={b.emailSent} />
                       </BlockStack>

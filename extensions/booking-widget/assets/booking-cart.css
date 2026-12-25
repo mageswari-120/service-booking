@@ -46,12 +46,23 @@
 }
 
 div.sb-cart-reserved,
-li.sb-cart-reserved,
-.sb-cart-reserved td {
+li.sb-cart-reserved {
   display: flex;
   align-items: center;
   gap: 0.55rem;
   padding: 1rem 0;
+}
+
+/* A table row's note stays a table cell, so its colspan covers the row. */
+.sb-cart-reserved td {
+  padding: 1rem 0;
+  text-align: left;
+}
+
+.sb-cart-reserved td::before {
+  display: inline-block;
+  margin-right: 0.55rem;
+  vertical-align: -0.15em;
 }
 
 /* In a theme whose line row is a flex/grid row (e.g. div.card.flex-row), the

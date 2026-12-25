@@ -328,6 +328,12 @@
             initial: pendingInitial,
             upsells: root.querySelector("template[data-sb-upsells]"),
             extraItems: self ? null : productLine,
+            // Booked: back to an unticked card, and the month's slots again.
+            added: function () {
+              setOn(false);
+              delete cache[state.month];
+              loadMonth(state.month);
+            },
             taken: function () {
               showPickers();
               sync();
@@ -581,6 +587,8 @@
       state.duration = d.duration || 0;
       state.questions = d.questions || [];
       state.signature = !!d.signature;
+      state.staff = d.staff; // "Choose staff" in step 2 (booking-extras.js)
+      state.staffMode = d.staffMode;
       if (state.date && state.date.slice(0, 7) !== d.month) state.date = null;
       if (!state.date && d.days.length) state.date = d.days[0];
       noteEl.textContent = t("TimesNote", { zone: zoneName("long"), minutes: state.duration });
