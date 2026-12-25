@@ -211,6 +211,14 @@ export async function loadBookableServices(
  *
  * Pass the transaction client from the hold manager so the capacity count and
  * the insert see the same snapshot under the advisory lock.
+ *
+ * `excludeBookingId` leaves one booking out of both the capacity count and its
+ * staff member's busy time. Rescheduling needs it: the appointment being moved
+ * is still CONFIRMED while the new slot is checked, so without this it blocks
+ * itself — it holds its own staff member for the length of the old window
+ * (plus buffers), which is exactly the window a customer nudging an
+ * appointment an hour later wants to overlap. Never pass it when checking
+ * availability for a *new* booking.
  */
 export async function buildSlotParams(
   service: BookableService,
@@ -218,6 +226,7 @@ export async function buildSlotParams(
   rangeEnd: Date,
   now: Date,
   client: Db = db,
+  excludeBookingId?: string | null,
 ): Promise<ComputeSlotsParams> {
   // Buffers can reach past the range, so widen the blackout read by a day.
   const pad = 24 * 60 * 60_000;
@@ -251,6 +260,8 @@ export async function buildSlotParams(
         serviceId: service.id,
         status: "CONFIRMED",
         startsAt: { gte: rangeStart, lt: rangeEnd },
+        // A booking never counts against the slot it is being moved into.
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
       },
       _sum: { seats: true },
       _count: { _all: true },
@@ -273,7 +284,15 @@ export async function buildSlotParams(
     blackouts,
     usage,
     overrides: service.overrides,
-    staff: await staffAvailability(client, service, rangeStart, rangeEnd, now),
+    staff: await staffAvailability(
+      client,
+      service,
+      rangeStart,
+      rangeEnd,
+      now,
+      undefined,
+      excludeBookingId,
+    ),
     rangeStart,
     rangeEnd,
     now,
@@ -286,6 +305,9 @@ const STAFF_PAD = 24 * 60 * 60_000;
 /**
  * Each listed staff member's live holds and confirmed bookings around
  * [from, to), across every service, as buffered intervals.
+ *
+ * `excludeBookingId` drops one booking: the one being rescheduled, which must
+ * not count as its own staff member being busy.
  */
 export async function loadStaffBusy(
   client: Db,
@@ -293,6 +315,7 @@ export async function loadStaffBusy(
   from: Date,
   to: Date,
   now: Date,
+  excludeBookingId?: string | null,
 ): Promise<Record<string, Interval[]>> {
   if (!staffIds.length) return {};
   const startsAt = {
@@ -308,7 +331,12 @@ export async function loadStaffBusy(
       select: { staffId: true, startsAt: true, service },
     }),
     client.booking.findMany({
-      where: { staffId: { in: staffIds }, status: "CONFIRMED", startsAt },
+      where: {
+        staffId: { in: staffIds },
+        status: "CONFIRMED",
+        startsAt,
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
+      },
       select: { staffId: true, startsAt: true, endsAt: true, service },
     }),
   ]);
@@ -326,12 +354,13 @@ export async function staffAvailability(
   to: Date,
   now: Date,
   only?: string[],
+  excludeBookingId?: string | null,
 ): Promise<StaffAvailability | undefined> {
   if (service.staffMode === "NONE") return undefined;
   const ids = service.staff.map((s) => s.id).filter((id) => !only || only.includes(id));
   return {
     ids,
-    busy: await loadStaffBusy(client, ids, from, to, now),
+    busy: await loadStaffBusy(client, ids, from, to, now, excludeBookingId),
     off: offDuty(service, ids, from, to),
   };
 }

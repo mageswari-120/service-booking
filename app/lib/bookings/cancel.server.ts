@@ -78,6 +78,9 @@ export async function sendCancellationEmail(
     customerName: booking.customerName,
     customerEmail: booking.customerEmail,
     cancelled: true,
+    // Written one above this, so the cancellation outranks the last
+    // invitation sent — including one sent by a reschedule.
+    sequence: booking.icsSequence,
   });
 
   const sent = await sendEmail({

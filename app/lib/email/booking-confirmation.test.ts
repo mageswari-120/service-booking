@@ -55,4 +55,27 @@ describe("renderBookingConfirmation", () => {
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;script&gt;");
   });
+
+  it("offers both self-service links, with the notice period, when allowed", () => {
+    const manage = {
+      reschedule: "https://demo.myshopify.com/apps/booking/manage?token=bk_1.reschedule.sig",
+      cancel: "https://demo.myshopify.com/apps/booking/manage?token=bk_1.cancel.sig",
+      cutoffHours: 24,
+    };
+    const { html, text } = renderBookingConfirmation({ ...base, manage });
+    expect(html).toContain(`href="${manage.reschedule}"`);
+    expect(html).toContain(`href="${manage.cancel}"`);
+    expect(html).toContain("Up to 24 hours before your appointment");
+    // The plain-text part has to carry them too: a customer reading in text
+    // mode otherwise has no way to reach the page at all.
+    expect(text).toContain(manage.reschedule);
+    expect(text).toContain(manage.cancel);
+  });
+
+  it("falls back to 'reply to this email' when self-service is off", () => {
+    const { html, text } = renderBookingConfirmation(base);
+    expect(html).toContain("Reply to this email if you need to change your booking.");
+    expect(html).not.toContain("/apps/booking/manage");
+    expect(text).not.toContain("Need to change it?");
+  });
 });

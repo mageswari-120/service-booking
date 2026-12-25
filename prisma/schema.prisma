@@ -141,6 +141,16 @@ model Service {
   // to back after it, on the same day.
   comboServiceIds  Json?
 
+  // Self-service: whether the customer may cancel or move this service from
+  // the links in their booking email, and on what terms.
+  // False turns both off for this service; the merchant handles it by phone.
+  manageEnabled     Boolean @default(true)
+  // Hours of notice required. Null => the 24h default in manage-policy.ts,
+  // which is what the FAQ page promises.
+  manageCutoffHours Int?
+  // Most times one booking may be moved. Null => unlimited.
+  maxReschedules    Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -343,6 +353,15 @@ model Booking {
   /// retried on later passes until the appointment starts.
   reminderError      String?
   cancelledAt        DateTime?
+
+  /// Revision counter for the .ics attachment. A calendar client ignores an
+  /// update whose SEQUENCE did not rise, so this is incremented on every
+  /// reschedule and a cancellation is written one above it.
+  icsSequence        Int       @default(0)
+  /// Times the customer has moved this booking, against Service.maxReschedules.
+  rescheduleCount    Int       @default(0)
+  /// When it was last moved. Null for a booking still at its original time.
+  rescheduledAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -66,8 +66,11 @@ export async function sendBookingReminder(bookingId: string, now = new Date()): 
     now,
   });
 
-  // The same event as the confirmation's file (same UID, same SEQUENCE), so a
-  // customer who deleted it can add it back and nobody ends up with two.
+  // The same event as the confirmation's file: same UID, and the booking's
+  // current revision rather than a fixed 0 — after a reschedule the live event
+  // is already at a higher SEQUENCE, and a lower one here would read as a
+  // stale copy. A customer who deleted it can add it back, and nobody ends up
+  // with two.
   const ics = buildBookingIcs({
     bookingId: booking.id,
     shopName,
@@ -80,6 +83,7 @@ export async function sendBookingReminder(bookingId: string, now = new Date()): 
     organizerEmail: booking.shop.contactEmail,
     customerName: booking.customerName,
     customerEmail: booking.customerEmail,
+    sequence: booking.icsSequence,
   });
 
   const sent = await sendEmail({

@@ -1,5 +1,7 @@
 import db from "../../db.server";
 import { parseAnswers } from "../booking/details";
+import { policyFor, type ManagePolicySource } from "./manage-policy";
+import { manageUrls } from "./manage-token";
 import { buildBookingIcs, ICS_FILENAME, icsContentType } from "../email/calendar";
 import { renderBookingConfirmation } from "../email/booking-confirmation";
 import { sendEmail } from "../email/send.server";
@@ -25,6 +27,28 @@ export async function lookupShopName(shopDomain: string, admin: GraphqlClient): 
   }
 }
 
+/**
+ * The self-service links for one booking's email, or null when the service has
+ * them switched off. Null is also returned when BOOKING_MANAGE_SECRET is not
+ * set: a booking email that reaches the customer without links is a smaller
+ * failure than one that doesn't reach them at all.
+ */
+function manageLinks(
+  shopDomain: string,
+  bookingId: string,
+  service: ManagePolicySource,
+): { reschedule: string; cancel: string; cutoffHours: number } | null {
+  const policy = policyFor(service);
+  if (!policy.enabled) return null;
+  try {
+    const urls = manageUrls(shopDomain, bookingId);
+    return { reschedule: urls.reschedule, cancel: urls.cancel, cutoffHours: policy.cutoffHours };
+  } catch (error) {
+    console.error(`[bookings] manage links omitted for ${bookingId}`, error);
+    return null;
+  }
+}
+
 export type ConfirmationResult =
   | { ok: true }
   | { ok: false; reason: "not-found" | "not-eligible" | "already-sent" | "send-failed"; error?: string };
@@ -45,9 +69,17 @@ export async function sendBookingConfirmation(
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
     include: {
-      service: { select: { title: true, timezone: true } },
+      service: {
+        select: {
+          title: true,
+          timezone: true,
+          manageEnabled: true,
+          manageCutoffHours: true,
+          maxReschedules: true,
+        },
+      },
       staff: { select: { name: true } },
-      shop: { select: { timezone: true, contactEmail: true } },
+      shop: { select: { domain: true, timezone: true, contactEmail: true } },
     },
   });
   if (!booking) return { ok: false, reason: "not-found" };
@@ -76,6 +108,11 @@ export async function sendBookingConfirmation(
     customerName: booking.customerName,
     answers: parseAnswers(booking.intakeAnswers),
     signed: !!booking.signaturePng,
+    // The "change the time" / "cancel" links, when the merchant allows
+    // self-service for this service. This is the only place the customer is
+    // given them, so a service with it switched off simply gets the old
+    // "reply to this email" footer.
+    manage: manageLinks(booking.shop.domain, booking.id, booking.service),
   });
   // Attached so the appointment goes straight into the customer's calendar.
   const ics = buildBookingIcs({
@@ -90,6 +127,9 @@ export async function sendBookingConfirmation(
     organizerEmail: booking.shop.contactEmail,
     customerName: booking.customerName,
     customerEmail: booking.customerEmail,
+    // Rises on every reschedule, so a calendar client applies this update
+    // instead of ignoring it as a repeat of one it already has.
+    sequence: booking.icsSequence,
   });
 
   const sent = await sendEmail({

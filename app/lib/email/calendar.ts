@@ -14,6 +14,13 @@ import { DateTime } from "luxon";
  * The UID is derived from the booking id and never changes, so the cancellation
  * file (METHOD:CANCEL, a higher SEQUENCE) removes the very event the
  * confirmation added rather than leaving a duplicate behind.
+ *
+ * SEQUENCE is a revision counter, not a flag. A calendar client ignores an
+ * update whose SEQUENCE did not rise, so every file sent for one booking has
+ * to carry a number higher than the last: the appointment can be moved more
+ * than once, and the second move must not be silently dropped. `sequence` is
+ * the booking's own revision (Booking.icsSequence), and a cancellation is
+ * written one above it so it always outranks the file it replaces.
  */
 
 export interface BookingCalendarInput {
@@ -32,6 +39,11 @@ export interface BookingCalendarInput {
   customerEmail?: string | null;
   /** True for the cancellation file: METHOD:CANCEL, STATUS:CANCELLED. */
   cancelled?: boolean;
+  /**
+   * The booking's revision, incremented on every reschedule. Defaults to 0 —
+   * a booking that has never moved. See the SEQUENCE note above.
+   */
+  sequence?: number;
   /** Fixed clock for DTSTAMP; tests pass one, callers don't. */
   now?: Date;
 }
@@ -112,6 +124,8 @@ export function icsUid(bookingId: string): string {
 
 export function buildBookingIcs(input: BookingCalendarInput): string {
   const cancelled = !!input.cancelled;
+  // A negative or fractional revision would produce an invalid SEQUENCE.
+  const sequence = Math.max(0, Math.trunc(input.sequence ?? 0));
   const bookingRef = input.orderName ?? input.bookingId;
 
   const description = [
@@ -133,8 +147,10 @@ export function buildBookingIcs(input: BookingCalendarInput): string {
     `DTSTART:${utcStamp(input.startsAt)}`,
     `DTEND:${utcStamp(input.endsAt)}`,
     // A cancellation must outrank the invitation it replaces, or calendars
-    // keep showing the original event.
-    `SEQUENCE:${cancelled ? 1 : 0}`,
+    // keep showing the original event — including the invitation sent by the
+    // most recent reschedule, hence +1 on the booking's own revision rather
+    // than a hardcoded 1.
+    `SEQUENCE:${cancelled ? sequence + 1 : sequence}`,
     `STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`,
     `SUMMARY:${escapeIcsText(input.serviceTitle)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,

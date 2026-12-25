@@ -22,6 +22,17 @@ export interface BookingConfirmationInput {
   customerName: string | null;
   answers: IntakeAnswer[];
   signed: boolean;
+  /**
+   * The customer's self-service links, when the service allows them. Absent
+   * or null falls back to "reply to this email", which is what every booking
+   * email said before self-service existed.
+   */
+  manage?: {
+    reschedule: string;
+    cancel: string;
+    /** Hours of notice required, stated so the customer isn't surprised. */
+    cutoffHours: number;
+  } | null;
 }
 
 export interface RenderedEmail {
@@ -92,8 +103,24 @@ ${extra.map(([l, v]) => field(l, v)).join("\n")}
 </td></tr>`
     : ""
 }
+${
+  input.manage
+    ? `<tr><td style="padding:24px 40px;border-top:1px solid #e6e6e6">
+<p style="margin:0 0 14px;font-size:15px;color:#333">Need to change it?</p>
+<p style="margin:0 0 10px">
+<a href="${escapeHtml(input.manage.reschedule)}" style="display:inline-block;padding:10px 18px;border:1px solid #1a1a1a;color:#1a1a1a;text-decoration:none;font-size:14px;font-weight:600">Change the time</a>
+<a href="${escapeHtml(input.manage.cancel)}" style="display:inline-block;margin-left:8px;padding:10px 18px;border:1px solid #c7c7c7;color:#6b6b6b;text-decoration:none;font-size:14px">Cancel booking</a>
+</p>
+<p style="margin:0;font-size:13px;color:#888">Up to ${input.manage.cutoffHours} hours before your appointment. After that, please contact us.</p>
+</td></tr>`
+    : ""
+}
 <tr><td style="padding:20px 40px 32px;border-top:1px solid #e6e6e6;font-size:13px;color:#888;text-align:center">
-${escapeHtml(input.shopName)} &middot; Reply to this email if you need to change your booking.
+${escapeHtml(input.shopName)} &middot; ${
+    input.manage
+      ? "Reply to this email if you need anything else."
+      : "Reply to this email if you need to change your booking."
+  }
 </td></tr>
 </table>
 </td></tr></table>
@@ -110,6 +137,15 @@ ${escapeHtml(input.shopName)} &middot; Reply to this email if you need to change
     `Attendees: ${input.seats}`,
     `Booking ID: ${bookingRef}`,
     ...(extra.length ? ["", "Additional Information", ...extra.map(([l, v]) => `${l}: ${v}`)] : []),
+    ...(input.manage
+      ? [
+          "",
+          "Need to change it?",
+          `Change the time: ${input.manage.reschedule}`,
+          `Cancel booking: ${input.manage.cancel}`,
+          `Up to ${input.manage.cutoffHours} hours before your appointment. After that, please contact us.`,
+        ]
+      : []),
     "",
     input.shopName,
   ].join("\n");

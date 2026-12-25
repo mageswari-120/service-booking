@@ -130,6 +130,8 @@ When you reach the step for [setting up environment variables](https://shopify.d
 
 This app also needs `DATABASE_URL`, `DIRECT_URL` (Postgres) and `BOOKING_HOLD_SECRET` — at least 32 characters, e.g. `openssl rand -hex 32`. Without the secret, every time-slot hold fails and customers see "Something went wrong".
 
+`BOOKING_MANAGE_SECRET` (also 32+ characters, its own value) signs the "change the time" and "cancel" links in booking emails. Without it those links are simply left out of the email and the manage page refuses every token — bookings themselves still work. Rotating it invalidates links already sent.
+
 ### Hosting on Vercel
 
 Using the Vercel Preset is recommended when hosting your Shopify Remix app on Vercel. You'll also want to ensure imports that would normally come from `@remix-run/node` are imported from `@vercel/remix` instead. Learn more about hosting Remix apps on Vercel [here](https://vercel.com/docs/frameworks/remix).

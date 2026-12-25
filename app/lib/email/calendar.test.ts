@@ -65,6 +65,24 @@ describe("buildBookingIcs", () => {
     expect(cancel.join("\n")).toContain("PARTSTAT=DECLINED");
   });
 
+  it("raises SEQUENCE with the booking's revision, so a second move isn't ignored", () => {
+    // A calendar client drops an update whose SEQUENCE did not rise, which is
+    // how a twice-rescheduled appointment used to stick at the first new time.
+    expect(lines(buildBookingIcs({ ...base, sequence: 1 }))).toContain("SEQUENCE:1");
+    expect(lines(buildBookingIcs({ ...base, sequence: 2 }))).toContain("SEQUENCE:2");
+  });
+
+  it("writes a cancellation one above the revision it replaces", () => {
+    expect(lines(buildBookingIcs({ ...base, sequence: 2, cancelled: true })))
+      .toContain("SEQUENCE:3");
+  });
+
+  it("treats a missing, negative or fractional revision as 0", () => {
+    expect(lines(buildBookingIcs(base))).toContain("SEQUENCE:0");
+    expect(lines(buildBookingIcs({ ...base, sequence: -3 }))).toContain("SEQUENCE:0");
+    expect(lines(buildBookingIcs({ ...base, sequence: 1.7 }))).toContain("SEQUENCE:1");
+  });
+
   it("carries the booking reference, staff member and party size", () => {
     const ics = buildBookingIcs({ ...base, staffName: "Priya", seats: 3 });
     const description = lines(ics).find((l) => l.startsWith("DESCRIPTION:"));
