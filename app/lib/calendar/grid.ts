@@ -12,10 +12,10 @@ import { DateTime, IANAZone } from "luxon";
  * days of the year.
  */
 
-export type CalendarView = "day" | "week";
+export type CalendarView = "day" | "week" | "month";
 
 export function isCalendarView(value: string | null | undefined): value is CalendarView {
-  return value === "day" || value === "week";
+  return value === "day" || value === "week" || value === "month";
 }
 
 /** Anything with a start and an end can be laid out; bookings are one case. */
@@ -26,13 +26,19 @@ export interface CalendarEvent {
 
 export interface CalendarRange {
   view: CalendarView;
-  /** The day the view is anchored on, "YYYY-MM-DD" in the view zone. */
+  /**
+   * The day the view is anchored on, "YYYY-MM-DD" in the view zone: the day,
+   * the week's Monday, or the 1st of the month.
+   */
   anchor: string;
   /** Inclusive UTC lower bound of the whole view. */
   from: Date;
   /** Exclusive UTC upper bound of the whole view. */
   to: Date;
-  /** One per column, "YYYY-MM-DD" in the view zone, in order. */
+  /**
+   * One per column (or month cell), "YYYY-MM-DD" in the view zone, in order. A
+   * month is padded to whole weeks, so it can start and end in its neighbours.
+   */
   days: string[];
   /** Anchors for the page's back / forward arrows. */
   previous: string;
@@ -53,6 +59,7 @@ export function safeZone(zone: string | null | undefined): string {
  * `zone`, so a hand-edited URL shows this week rather than an error. A week
  * runs Monday to Sunday (luxon's week), which is what a shop's week looks like
  * in most of the world and in the demo store, where Monday is the closed day.
+ * A month covers every week it touches, so its grid is always full rows.
  */
 export function calendarRange(
   view: CalendarView,
@@ -64,22 +71,24 @@ export function calendarRange(
   const parsed = anchor ? DateTime.fromISO(anchor, { zone }) : DateTime.invalid("no anchor");
   const on = (parsed.isValid ? parsed : today).startOf("day");
 
-  const start = view === "week" ? on.startOf("week") : on;
-  const length = view === "week" ? 7 : 1;
-  const end = start.plus(view === "week" ? { weeks: 1 } : { days: 1 });
+  const step = { [`${view}s`]: 1 };
+  const first = on.startOf(view);
+  const after = first.plus(step);
+  const start = view === "month" ? first.startOf("week") : first;
+  // The Monday after the month's last day, or the end of the day or week.
+  const end = view === "month" ? after.minus({ days: 1 }).startOf("week").plus({ weeks: 1 }) : after;
 
   const days: string[] = [];
-  for (let i = 0; i < length; i++) days.push(start.plus({ days: i }).toFormat("yyyy-LL-dd"));
+  for (let day = start; day < end; day = day.plus({ days: 1 })) days.push(day.toFormat("yyyy-LL-dd"));
 
-  const step = view === "week" ? { weeks: 1 } : { days: 1 };
   return {
     view,
-    anchor: start.toFormat("yyyy-LL-dd"),
+    anchor: first.toFormat("yyyy-LL-dd"),
     from: start.toJSDate(),
     to: end.toJSDate(),
     days,
-    previous: start.minus(step).toFormat("yyyy-LL-dd"),
-    next: start.plus(step).toFormat("yyyy-LL-dd"),
+    previous: first.minus(step).toFormat("yyyy-LL-dd"),
+    next: after.toFormat("yyyy-LL-dd"),
     today: today.toFormat("yyyy-LL-dd"),
   };
 }

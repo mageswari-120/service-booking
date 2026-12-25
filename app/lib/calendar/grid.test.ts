@@ -26,10 +26,11 @@ function at(startIso: string, minutes: number): CalendarEvent & { id: string } {
 }
 
 describe("isCalendarView / safeZone", () => {
-  it("accepts only the two views", () => {
+  it("accepts only the three views", () => {
     expect(isCalendarView("day")).toBe(true);
     expect(isCalendarView("week")).toBe(true);
-    for (const bad of ["month", "", null, undefined, "WEEK"]) {
+    expect(isCalendarView("month")).toBe(true);
+    for (const bad of ["year", "", null, undefined, "WEEK"]) {
       expect(isCalendarView(bad)).toBe(false);
     }
   });
@@ -75,6 +76,36 @@ describe("calendarRange", () => {
     expect([week.previous, week.next]).toEqual(["2026-12-14", "2026-12-28"]);
     const day = calendarRange("day", "2026-12-25", IST, now);
     expect([day.previous, day.next]).toEqual(["2026-12-24", "2026-12-26"]);
+  });
+
+  it("pads a month to whole weeks, Monday to Sunday", () => {
+    // December 2026 runs Tuesday to Thursday.
+    const range = calendarRange("month", "2026-12-25", IST, now);
+    expect(range.anchor).toBe("2026-12-01");
+    expect(range.days).toHaveLength(35);
+    expect(range.days[0]).toBe("2026-11-30");
+    expect(range.days[34]).toBe("2027-01-03");
+    // The query window covers the padding days too.
+    expect(range.from.toISOString()).toBe("2026-11-29T18:30:00.000Z");
+    expect(range.to.toISOString()).toBe("2027-01-03T18:30:00.000Z");
+  });
+
+  it("gives a month as many weeks as it touches, from four to six", () => {
+    // February 2027 is exactly four Monday-to-Sunday weeks.
+    expect(calendarRange("month", "2027-02-10", IST, now).days).toHaveLength(28);
+    // August 2026 starts on a Saturday and ends on a Monday.
+    expect(calendarRange("month", "2026-08-10", IST, now).days).toHaveLength(42);
+  });
+
+  it("steps a month at a time without skipping a short one", () => {
+    const range = calendarRange("month", "2027-01-31", IST, now);
+    expect([range.previous, range.next]).toEqual(["2026-12-01", "2027-02-01"]);
+  });
+
+  it("lists every day of a month once across a DST change", () => {
+    const range = calendarRange("month", "2026-03-15", "America/New_York", now);
+    expect(new Set(range.days).size).toBe(range.days.length);
+    expect(range.days.filter((d) => d.startsWith("2026-03"))).toHaveLength(31);
   });
 
   it("falls back to today when the anchor is missing or hand-mangled", () => {

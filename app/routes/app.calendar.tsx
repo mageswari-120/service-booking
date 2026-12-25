@@ -38,9 +38,11 @@ import {
 } from "../lib/calendar/grid";
 
 /**
- * The day/week calendar: what the shop actually has booked, laid out on a time
+ * The day/week/month calendar: what the shop actually has booked, laid out on a time
  * axis, which a list of rows can't show. Answers the questions a list can't —
- * where the gaps are, who is double-booked, how full tomorrow is.
+ * where the gaps are, who is double-booked, how full tomorrow is. Day and week
+ * have the time axis; month is a grid of days for the overview, each opening
+ * its own day view.
  *
  * Times are the SHOP's, not the viewer's. That differs from the Bookings list
  * on purpose: a list is a record and reads best in the reader's own zone, but a
@@ -56,8 +58,11 @@ import {
 /** Pixels per minute of grid. 60 minutes = 54px: an hour row that fits a name. */
 const PX_PER_MINUTE = 0.9;
 
-/** Bookings drawn at once. A week of a busy shop is far below this. */
-const MAX_BOOKINGS = 500;
+/** Bookings drawn at once. A busy shop is far below this in each view. */
+const MAX_BOOKINGS: Record<CalendarView, number> = { day: 500, week: 500, month: 2000 };
+
+/** Appointments listed in a month cell before "+N more". */
+const MONTH_CELL_EVENTS = 3;
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -87,7 +92,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         ...(serviceId ? { serviceId } : {}),
       },
       orderBy: { startsAt: "asc" },
-      take: MAX_BOOKINGS,
+      take: MAX_BOOKINGS[view],
       select: {
         id: true,
         startsAt: true,
@@ -131,13 +136,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     staffId,
     serviceId,
     anchor: range.anchor,
+    monthLabel: DateTime.fromISO(range.anchor, { zone }).toFormat("LLLL yyyy"),
     previous: range.previous,
     next: range.next,
     today: range.today,
     bounds,
     staff,
     services,
-    truncated: bookings.length === MAX_BOOKINGS,
+    limit: MAX_BOOKINGS[view],
+    truncated: bookings.length === MAX_BOOKINGS[view],
     // The axis labels, on whole hours.
     hours: Array.from(
       { length: Math.ceil((bounds.endMinute - bounds.startMinute) / 60) },
@@ -153,6 +160,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         weekday: date.toFormat("ccc"),
         dayOfMonth: date.toFormat("d LLL"),
         isToday: day === range.today,
+        // False for the neighbouring months' days that fill a month's weeks.
+        inPeriod: view !== "month" || day.slice(0, 7) === range.anchor.slice(0, 7),
         count: segments.length,
         events: layoutDay(segments).map((placed) => {
           const b = placed.event;
@@ -247,10 +256,17 @@ export default function Calendar() {
 
   const totalMinutes = data.bounds.endMinute - data.bounds.startMinute;
   const gridHeight = totalMinutes * PX_PER_MINUTE;
-  const booked = data.days.reduce((sum, day) => sum + day.count, 0);
+  const booked = data.days.reduce((sum, day) => sum + (day.inPeriod ? day.count : 0), 0);
+
+  // Going to or from a month: stay on today when it is on show, so switching
+  // from this month doesn't land on the 1st.
+  const showsToday = data.days.some((day) => day.isToday && day.inPeriod);
+  const focusDay = showsToday ? data.today : data.anchor;
 
   const heading =
-    data.view === "day"
+    data.view === "month"
+      ? data.monthLabel
+      : data.view === "day"
       ? data.days[0]?.dayOfMonth ?? data.anchor
       : `${data.days[0]?.dayOfMonth ?? ""} – ${data.days[data.days.length - 1]?.dayOfMonth ?? ""}`;
 
@@ -263,7 +279,7 @@ export default function Calendar() {
         {data.truncated ? (
           <Banner tone="warning" title="Not everything is shown">
             <p>
-              This view is capped at {MAX_BOOKINGS} appointments. Narrow it with the
+              This view is capped at {data.limit} appointments. Narrow it with the
               staff or service filter, or switch to a single day.
             </p>
           </Banner>
@@ -276,15 +292,25 @@ export default function Calendar() {
                 <ButtonGroup variant="segmented">
                   <Button
                     pressed={data.view === "day"}
-                    onClick={() => setParams({ view: "day", date: data.days[0]?.day ?? "" })}
+                    onClick={() =>
+                      setParams({ view: "day", date: data.view === "month" ? focusDay : data.anchor })
+                    }
                   >
                     Day
                   </Button>
                   <Button
                     pressed={data.view === "week"}
-                    onClick={() => setParams({ view: "week", date: data.days[0]?.day ?? "" })}
+                    onClick={() =>
+                      setParams({ view: "week", date: data.view === "month" ? focusDay : data.anchor })
+                    }
                   >
                     Week
+                  </Button>
+                  <Button
+                    pressed={data.view === "month"}
+                    onClick={() => setParams({ view: "month", date: focusDay })}
+                  >
+                    Month
                   </Button>
                 </ButtonGroup>
                 <ButtonGroup variant="segmented">
@@ -327,7 +353,14 @@ export default function Calendar() {
               </InlineStack>
             </InlineStack>
 
-            {/* Hour labels in their own column, then one column per day. */}
+            {data.view === "month" ? (
+              <MonthGrid
+                days={data.days}
+                onSelect={setSelected}
+                onOpenDay={(day) => setParams({ view: "day", date: day })}
+              />
+            ) : (
+            /* Hour labels in their own column, then one column per day. */
             <div style={{ display: "flex", overflowX: "auto" }}>
               <div style={{ width: 62, flex: "0 0 62px" }}>
                 {/* Spacer matching the day headers, so the axis lines up. */}
@@ -457,6 +490,7 @@ export default function Calendar() {
                 ))}
               </div>
             </div>
+            )}
 
             {booked === 0 ? (
               <Box paddingBlock="400">
@@ -472,6 +506,147 @@ export default function Calendar() {
 
       <BookingDetails event={selected} onClose={() => setSelected(null)} />
     </Page>
+  );
+}
+
+/** Whole weeks of days, each listing its first appointments. */
+function MonthGrid({
+  days,
+  onSelect,
+  onOpenDay,
+}: {
+  days: CalendarLoaderData["days"];
+  onSelect: (event: CalendarEventView) => void;
+  onOpenDay: (day: string) => void;
+}) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+          minWidth: 760,
+          borderTop: "1px solid #e3e3e3",
+          borderLeft: "1px solid #e3e3e3",
+        }}
+      >
+        {days.slice(0, 7).map((day) => (
+          <div
+            key={day.weekday}
+            style={{
+              padding: 6,
+              textAlign: "center",
+              borderRight: "1px solid #e3e3e3",
+              borderBottom: "1px solid #e3e3e3",
+            }}
+          >
+            <Text as="span" variant="bodySm" tone="subdued">
+              {day.weekday}
+            </Text>
+          </div>
+        ))}
+
+        {days.map((day) => {
+          const hidden = day.events.length - MONTH_CELL_EVENTS;
+          return (
+            <div
+              key={day.day}
+              style={{
+                minHeight: 118,
+                padding: 6,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "stretch",
+                gap: 3,
+                borderRight: "1px solid #e3e3e3",
+                borderBottom: "1px solid #e3e3e3",
+                background: day.inPeriod ? undefined : "#f7f7f7",
+              }}
+            >
+              <div>
+                <button
+                  type="button"
+                  onClick={() => onOpenDay(day.day)}
+                  aria-label={`Open ${day.weekday} ${day.dayOfMonth}, ${day.count} booked`}
+                  aria-current={day.isToday ? "date" : undefined}
+                  style={{
+                    minWidth: 24,
+                    height: 24,
+                    padding: "0 6px",
+                    border: 0,
+                    borderRadius: 12,
+                    cursor: "pointer",
+                    font: "inherit",
+                    fontWeight: day.isToday ? 700 : 500,
+                    background: day.isToday ? "#303030" : "transparent",
+                    color: day.isToday ? "#ffffff" : day.inPeriod ? "#303030" : "#616161",
+                  }}
+                >
+                  {Number(day.day.slice(8))}
+                </button>
+              </div>
+
+              {day.events.slice(0, MONTH_CELL_EVENTS).map((event) => {
+                const style = EVENT_STYLE[event.status] ?? EVENT_STYLE.CONFIRMED;
+                return (
+                  <button
+                    key={event.id}
+                    type="button"
+                    onClick={() => onSelect(event)}
+                    title={`${event.from} – ${event.to} · ${event.title}${
+                      event.customerName ? ` · ${event.customerName}` : ""
+                    }`}
+                    style={{
+                      margin: 0,
+                      padding: "2px 5px",
+                      textAlign: "left",
+                      overflow: "hidden",
+                      whiteSpace: "nowrap",
+                      textOverflow: "ellipsis",
+                      cursor: "pointer",
+                      background: style.background,
+                      color: style.text,
+                      border: 0,
+                      borderLeft: `3px solid ${style.border}`,
+                      borderRadius: 4,
+                      font: "inherit",
+                      fontSize: 12,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    <span style={{ fontWeight: 600 }}>
+                      {event.continuesBefore ? "↑ " : ""}
+                      {event.from}
+                    </span>{" "}
+                    {event.customerName ?? event.title}
+                  </button>
+                );
+              })}
+
+              {hidden > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDay(day.day)}
+                  aria-label={`${hidden} more on ${day.weekday} ${day.dayOfMonth}`}
+                  style={{
+                    padding: "0 5px",
+                    border: 0,
+                    background: "transparent",
+                    color: "#005bd3",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    font: "inherit",
+                    fontSize: 12,
+                  }}
+                >
+                  +{hidden} more
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
