@@ -24,6 +24,7 @@ export default function App() {
         <Link to="/app" rel="home">
           Services
         </Link>
+        <Link to="/app/calendar">Calendar</Link>
         <Link to="/app/bookings">Bookings</Link>
         <Link to="/app/staff">Staff</Link>
       </NavMenu>
