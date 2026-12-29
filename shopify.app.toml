@@ -21,6 +21,12 @@ client_id = "bb2a5e647aa050c1e2059f6fe8bc367d"
 name = "service-booking"
 application_url = "https://service-booking-eyd4.onrender.com"
 embedded = true
+# Without this the CLI loads every **/shopify.web.toml, including the copies
+# in .claude/worktrees/*, and refuses to start ("You can only have one web
+# configuration file with the backend role"). Set explicitly, the CLI's
+# matcher skips dot-folders, so only the root one is used. Don't use "." —
+# the CLI then matches "./shopify.web.toml", which finds no backend at all.
+web_directories = [ "**" ]
 
 [access_scopes]
 # read/write_products  — create and link the product that backs each service
