@@ -23,7 +23,7 @@ const SHOP_QUERY = `#graphql
 export async function getOrCreateShop(
   domain: string,
   admin?: AdminApiContext,
-): Promise<{ id: string; domain: string; timezone: string }> {
+): Promise<{ id: string; domain: string; timezone: string; planHandle: string | null }> {
   let timezone: string | undefined;
   let contactEmail: string | undefined;
   let name: string | undefined;
@@ -61,7 +61,7 @@ export async function getOrCreateShop(
       ...(name ? { name } : {}),
       uninstalledAt: null,
     },
-    select: { id: true, domain: true, timezone: true },
+    select: { id: true, domain: true, timezone: true, planHandle: true },
   });
 }
 

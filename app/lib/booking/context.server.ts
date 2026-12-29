@@ -17,6 +17,7 @@ import type {
 } from "../slots/types";
 import { staffOffDuty } from "../slots/engine";
 import { readStaffSchedule } from "../services/validation";
+import { bookableServiceIds } from "../plan/plan.server";
 
 /** Either the shared client or the client inside a `$transaction`. */
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -62,7 +63,7 @@ export type StaffMember = BookableService["staff"][number];
 
 /** The service relations `toBookableService` needs. */
 export const bookableInclude = {
-  shop: { select: { timezone: true, holdTtlMinutes: true } },
+  shop: { select: { timezone: true, holdTtlMinutes: true, planHandle: true } },
   availabilityRules: true,
   capacityOverrides: true,
   staff: { include: { staff: {
@@ -172,7 +173,11 @@ export async function loadBookableService(
     },
     include: bookableInclude,
   });
-  return service ? toBookableService(service) : null;
+  if (!service) return null;
+  // Over the plan's service limit (after a downgrade): not bookable.
+  const allowed = await bookableServiceIds(service.shopId, service.shop.planHandle);
+  if (allowed && !allowed.has(service.id)) return null;
+  return toBookableService(service);
 }
 
 /** Most services one storefront calendar shows (each costs a month of slots). */
@@ -199,8 +204,10 @@ export async function loadBookableServices(
     orderBy: [{ title: "asc" }, { id: "asc" }],
     take: CALENDAR_SERVICE_LIMIT,
   });
+  const first = rows[0];
+  const allowed = first ? await bookableServiceIds(first.shopId, first.shop.planHandle) : null;
   const now = new Date();
-  return rows.map((row) => ({
+  return rows.filter((row) => !allowed || allowed.has(row.id)).map((row) => ({
     variantId: row.shopifyVariantId.split("/").pop() ?? "",
     service: toBookableService(row, now),
   }));
@@ -395,8 +402,11 @@ export async function loadComboServices(
     where: { id: { in: service.comboServiceIds }, shopId: service.shopId, active: true },
     include: bookableInclude,
   });
+  const allowed = rows[0] ? await bookableServiceIds(service.shopId, rows[0].shop.planHandle) : null;
   const now = new Date();
-  const byId = new Map(rows.map((r) => [r.id, toBookableService(r, now)]));
+  const byId = new Map(
+    rows.filter((r) => !allowed || allowed.has(r.id)).map((r) => [r.id, toBookableService(r, now)]),
+  );
   return service.comboServiceIds
     .map((id) => byId.get(id))
     .filter(

@@ -22,6 +22,7 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
 import { getOrCreateShop } from "../lib/shop.server";
+import { describeLimit, limitsFor, planFor, withinLimit } from "../lib/plan/plans";
 import { shortLabel } from "../lib/services/names";
 import { formatDay, todayIn } from "../lib/dates";
 import {
@@ -111,6 +112,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const id = String(form.get("id") ?? "");
   const name = String(form.get("name") ?? "").trim();
 
+  const staffLimit = limitsFor(shop.planHandle).staff;
+  const overStaffLimit = async (exceptId?: string): Promise<string | null> => {
+    const active = await db.staff.count({
+      where: { shopId: shop.id, active: true, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    });
+    return withinLimit(active, staffLimit)
+      ? null
+      : `The ${planFor(shop.planHandle).name} plan includes ${describeLimit(staffLimit, "bookable team member", "bookable team members")}. Upgrade on the Plans page, or untick “Can be booked” on someone else.`;
+  };
+
   const checkName = (): string | null =>
     !name ? "Enter a name." : name.length > MAX_NAME ? `Keep names under ${MAX_NAME} characters.` : null;
 
@@ -121,13 +132,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (count >= MAX_STAFF) {
       return { ok: false, error: `Up to ${MAX_STAFF} staff.` } satisfies ActionResult;
     }
+    const limitError = await overStaffLimit();
+    if (limitError) return { ok: false, error: limitError } satisfies ActionResult;
     await db.staff.create({ data: { shopId: shop.id, name, sortOrder: count } });
     return { ok: true, intent } satisfies ActionResult;
   }
 
   const existing = await db.staff.findFirst({
     where: { id, shopId: shop.id },
-    select: { id: true, _count: { select: { bookings: true } } },
+    select: { id: true, active: true, _count: { select: { bookings: true } } },
   });
   if (!existing) return { ok: false, id, error: "Staff member not found." } satisfies ActionResult;
 
@@ -142,6 +155,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       };
     } catch {
       return { ok: false, id, error: "Couldn't read the schedule. Reload and try again." } satisfies ActionResult;
+    }
+    if (form.get("active") === "true" && !existing.active) {
+      const limitError = await overStaffLimit(id);
+      if (limitError) return { ok: false, id, error: limitError } satisfies ActionResult;
     }
     const schedule = parseStaffSchedule(input);
     if (!schedule.ok) {

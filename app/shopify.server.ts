@@ -2,10 +2,35 @@ import "@shopify/shopify-app-remix/adapters/node";
 import {
   ApiVersion,
   AppDistribution,
+  BillingInterval,
   shopifyApp,
 } from "@shopify/shopify-app-remix/server";
 import { PrismaSessionStorage } from "@shopify/shopify-app-session-storage-prisma";
 import prisma from "./db.server";
+import { BILLING_PLANS } from "./lib/plan/plans";
+
+// One Shopify billing plan per paid tier and cycle; see app/lib/plan/plans.ts.
+const billing = Object.fromEntries(
+  BILLING_PLANS.map((b) => [
+    b.key,
+    {
+      trialDays: b.trialDays,
+      lineItems: [
+        {
+          amount: b.amount,
+          currencyCode: "USD",
+          interval: b.cycle === "monthly" ? BillingInterval.Every30Days : BillingInterval.Annual,
+        },
+      ],
+    },
+  ]),
+) as Record<
+  string,
+  {
+    trialDays: number;
+    lineItems: { amount: number; currencyCode: string; interval: BillingInterval.Every30Days | BillingInterval.Annual }[];
+  }
+>;
 
 const shopify = shopifyApp({
   apiKey: process.env.SHOPIFY_API_KEY,
@@ -16,6 +41,7 @@ const shopify = shopifyApp({
   authPathPrefix: "/auth",
   sessionStorage: new PrismaSessionStorage(prisma),
   distribution: AppDistribution.AppStore,
+  billing,
   future: {
     unstable_newEmbeddedAuthStrategy: true,
     expiringOfflineAccessTokens: true,

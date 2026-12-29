@@ -4,6 +4,7 @@ import { computeSlots } from "../slots/engine";
 import { cancelBooking, sendCancellationEmail } from "./cancel.server";
 import { sendBookingConfirmation } from "./confirmation.server";
 import { policyFor } from "./manage-policy";
+import { limitsFor } from "../plan/plans";
 import { manageSecret } from "./manage-token";
 import type { ManageBooking, ManageDeps, MoveOutcome } from "./manage";
 
@@ -25,7 +26,7 @@ const manageInclude = {
     },
   },
   staff: { select: { name: true } },
-  shop: { select: { domain: true, name: true, timezone: true } },
+  shop: { select: { domain: true, name: true, timezone: true, planHandle: true } },
 } as const;
 
 /** The booking as the manage page sees it. */
@@ -53,7 +54,7 @@ async function loadBooking(bookingId: string): Promise<ManageBooking | null> {
     staffName: booking.staff?.name ?? null,
     orderName: booking.shopifyOrderName,
     rescheduleCount: booking.rescheduleCount,
-    policy: policyFor(booking.service),
+    policy: policyFor(booking.service, limitsFor(booking.shop.planHandle).selfService),
   };
 }
 

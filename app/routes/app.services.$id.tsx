@@ -24,6 +24,7 @@ import { Prisma } from "@prisma/client";
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
 import { getOrCreateShop } from "../lib/shop.server";
+import { describeLimit, limitsFor, planFor, withinLimit } from "../lib/plan/plans";
 import {
   fetchProductTitles,
   fetchVariant,
@@ -263,6 +264,27 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   ]);
   const staffIds = requestedStaff.filter((id) => ownStaff.some((s) => s.id === id));
   const comboServiceIds = requestedCombos.filter((id) => ownServices.some((s) => s.id === id));
+  // Plan limit: counts the other active services; one being paused, or one
+  // already active, always saves.
+  if (rest.active) {
+    const limit = limitsFor(shop.planHandle).services;
+    const wasActive = existing
+      ? (await db.service.findUnique({ where: { id: existing.id }, select: { active: true } }))?.active
+      : false;
+    if (!wasActive && limit != null) {
+      const others = await db.service.count({
+        where: { shopId: shop.id, active: true, ...(existing ? { id: { not: existing.id } } : {}) },
+      });
+      if (!withinLimit(others, limit)) {
+        return {
+          ok: false,
+          errors: {
+            form: `The ${planFor(shop.planHandle).name} plan includes ${describeLimit(limit, "active service", "active services")}. Upgrade on the Plans page, or turn off "Accept bookings" on another service first.`,
+          },
+        } satisfies ActionResult;
+      }
+    }
+  }
   if (rest.staffMode !== "NONE" && !staffIds.length) {
     return {
       ok: false,

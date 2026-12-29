@@ -1,6 +1,7 @@
 import db from "../../db.server";
 import { parseAnswers } from "../booking/details";
 import { policyFor, type ManagePolicySource } from "./manage-policy";
+import { limitsFor } from "../plan/plans";
 import { manageUrls } from "./manage-token";
 import { buildBookingIcs, ICS_FILENAME, icsContentType } from "../email/calendar";
 import { renderBookingConfirmation } from "../email/booking-confirmation";
@@ -37,8 +38,9 @@ function manageLinks(
   shopDomain: string,
   bookingId: string,
   service: ManagePolicySource,
+  planHandle: string | null,
 ): { reschedule: string; cancel: string; cutoffHours: number } | null {
-  const policy = policyFor(service);
+  const policy = policyFor(service, limitsFor(planHandle).selfService);
   if (!policy.enabled) return null;
   try {
     const urls = manageUrls(shopDomain, bookingId);
@@ -79,7 +81,7 @@ export async function sendBookingConfirmation(
         },
       },
       staff: { select: { name: true } },
-      shop: { select: { domain: true, timezone: true, contactEmail: true } },
+      shop: { select: { domain: true, timezone: true, contactEmail: true, planHandle: true } },
     },
   });
   if (!booking) return { ok: false, reason: "not-found" };
@@ -112,7 +114,7 @@ export async function sendBookingConfirmation(
     // self-service for this service. This is the only place the customer is
     // given them, so a service with it switched off simply gets the old
     // "reply to this email" footer.
-    manage: manageLinks(booking.shop.domain, booking.id, booking.service),
+    manage: manageLinks(booking.shop.domain, booking.id, booking.service, booking.shop.planHandle),
   });
   // Attached so the appointment goes straight into the customer's calendar.
   const ics = buildBookingIcs({

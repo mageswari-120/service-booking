@@ -72,6 +72,13 @@ api_version = "2026-10"
   topics = [ "app/scopes_update" ]
   uri = "/webhooks/app/scopes_update"
 
+  # Plan changes (approved, cancelled, trial ended, frozen). Re-reads the
+  # subscription from Shopify and stores the tier on the Shop row.
+  # Handled by: app/routes/webhooks.app_subscriptions.update.tsx
+  [[webhooks.subscriptions]]
+  topics = [ "app_subscriptions/update" ]
+  uri = "/webhooks/app_subscriptions/update"
+
   # The booking pipeline. orders/create is the one that actually creates a
   # Booking row; the other two release the slot again.
   #

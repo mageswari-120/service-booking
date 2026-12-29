@@ -29,10 +29,14 @@ export interface ManagePolicySource {
   maxReschedules: number | null;
 }
 
-export function policyFor(service: ManagePolicySource): ManagePolicy {
+/**
+ * `planAllows` is false when the shop's plan doesn't include customer
+ * self-service (Free); that turns it off whatever the service says.
+ */
+export function policyFor(service: ManagePolicySource, planAllows = true): ManagePolicy {
   const hours = service.manageCutoffHours;
   return {
-    enabled: service.manageEnabled,
+    enabled: planAllows && service.manageEnabled,
     // A negative override would let someone cancel after the appointment began.
     cutoffHours: hours == null || hours < 0 ? DEFAULT_CUTOFF_HOURS : hours,
     maxReschedules:
