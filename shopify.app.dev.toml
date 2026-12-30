@@ -7,9 +7,9 @@
 # The server runs on your machine: `shopify app dev` opens a tunnel and,
 # because automatically_update_urls_on_dev = true, rewrites the URLs below
 # (application_url, redirect_urls, app_proxy url) to that tunnel each run.
-# The Render URLs below are placeholders only: Shopify rejects webhook URIs on
-# hosts it cannot reach (localhost, shopify.dev). Never release this app
-# without `shopify app dev` having rewritten them.
+# The Render URLs below are the dev server (service-booking-dev, `develop`
+# branch), never the live one (service-booking-eyd4). Before releasing, check
+# that `shopify app dev` has not left a tunnel URL here.
 #
 # The database is the one in .env (Supabase project service-booking-dev).
 #
@@ -17,7 +17,7 @@
 
 client_id = "a7a69748ec8cc991c3d60844b508ace3"
 name = "Service Booking Dev"
-application_url = "https://service-booking-eyd4.onrender.com"
+application_url = "https://service-booking-dev.onrender.com"
 embedded = true
 # Without this the CLI loads every **/shopify.web.toml, including the copies
 # in .claude/worktrees/*, and refuses to start ("You can only have one web
@@ -30,10 +30,10 @@ web_directories = [ "**" ]
 scopes = "read_products,write_products,read_orders,write_app_proxy"
 
 [auth]
-redirect_urls = [ "https://service-booking-eyd4.onrender.com/auth/callback" ]
+redirect_urls = [ "https://service-booking-dev.onrender.com/auth/callback" ]
 
 [app_proxy]
-url = "https://service-booking-eyd4.onrender.com/proxy"
+url = "https://service-booking-dev.onrender.com/proxy"
 subpath = "booking"
 prefix = "apps"
 
