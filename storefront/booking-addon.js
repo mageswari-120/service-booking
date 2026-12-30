@@ -657,6 +657,20 @@
       return node;
     }
 
+    /**
+     * Self mode: the party size decides what is booked and the theme's
+     * quantity box is ignored, so hide it (with its − / + buttons: the largest
+     * ancestor holding no other buy control, as in booking-widget.js).
+     */
+    function syncQuantity() {
+      if (!self || !form) return;
+      var box = form.querySelector('[name="quantity"]') ||
+        document.querySelector('[name="quantity"][form="' + form.getAttribute("id") + '"]');
+      for (var up; box && (up = box.parentElement) && up !== form &&
+        !up.querySelector("[type=submit],[name=add],select,fieldset,[type=radio]");) box = up;
+      if (box) box.classList.toggle("sb-hide", live());
+    }
+
     /** Relabel the theme's button with the total (or restore it). */
     function sync() {
       if (!root.isConnected) return; // replaced by a re-render: the new card owns the button
@@ -665,6 +679,7 @@
       var active = on();
       // Hides "Buy it now", which would skip the booking (booking.css).
       if (section) section.classList.toggle("sb-has-booking", active || (self && live()));
+      syncQuantity();
       var btn = themeBtn();
       if (!btn) return;
       var node = labelNode(btn);

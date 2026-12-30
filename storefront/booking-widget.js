@@ -64,6 +64,7 @@
     //   staff ([{ id, name }]), staffMode
     //   loading     — the /availability request in flight, if any
     //   wantDay     — popup opened before data came: pick a day on arrival
+    //   yielded     — an inline card owns the theme's button (inlineOwns)
     //   pending     — ‹ › moved to a month whose dates haven't arrived yet
     var state = {
       // The service being booked; the "Service" switcher can move it off
@@ -145,11 +146,25 @@
     // Theme integration
     // ---------------------------------------------------------------------
 
+    /**
+     * An "On the page" card in the same product section (the block added
+     * twice, once per display) owns the theme's button: with both in charge
+     * the label flips between the two and a click opens this popup instead of
+     * adding the time picked in the card. booking-addon.js hides its card when
+     * it doesn't apply to the selected variant; the popup then takes over.
+     * (`card.hidden` is different: the server said the service can't be
+     * booked, which goes for this popup too, so it stays out of the way.)
+     */
+    function inlineOwns() {
+      var card = form && section && section.querySelector("[data-sb-addon]");
+      return !!card && card.style.display !== "none";
+    }
+
     /** Relabel the theme's button and hide its other buy controls, or undo both. */
     function applyBookable(on) {
       state.bookable = on;
       root.hidden = !on;
-      if (section) section.classList.toggle("sb-has-booking", on);
+      if (section && !state.yielded) section.classList.toggle("sb-has-booking", on);
       if (form) {
         var wrap = form.querySelector('[name="quantity"]') ||
           document.querySelector('[name="quantity"][form="' + form.getAttribute("id") + '"]');
@@ -184,6 +199,8 @@
      * are still found by the proxy, and a stale flag is backed out.
      */
     function start() {
+      state.yielded = inlineOwns();
+      if (state.yielded) return applyBookable(false);
       applyBookable(flagged.indexOf(String(state.variantId)) >= 0);
       loadMonth(null, false);
     }
@@ -206,6 +223,8 @@
       var node = walker.nextNode();
       if (!node) return;
       var ours = root.dataset.label;
+      // The inline card's label now: only ever take back our own.
+      if (state.yielded && node.nodeValue.trim() !== ours) return;
       // Remember the theme's own text (it may change with the variant, e.g. "Sold out").
       if (node.nodeValue.trim() !== ours) btn.__sbLabel = node.nodeValue;
       var want = state.bookable ? ours : btn.__sbLabel;
@@ -582,7 +601,7 @@
       var input = form && (form.querySelector('[name="id"]') ||
         document.querySelector('[name="id"][form="' + form.getAttribute("id") + '"]'));
       var id = input && input.value ? String(input.value) : state.formId;
-      if (id === state.formId) return syncLabel();
+      if (id === state.formId && inlineOwns() === !!state.yielded) return syncLabel();
       state.formId = id;
       reset(id);
       if (dialog && dialog.open) close();
