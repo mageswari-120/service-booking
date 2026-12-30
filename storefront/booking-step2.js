@@ -547,6 +547,7 @@ import "./booking-step1.js";
         drawer.renderContents({ id: added.id, key: added.key, sections: cart.sections });
         return "dawn";
       }
+      refreshCount();
       ["cart:refresh", "cart:updated", "theme:cart:reload"].forEach(function (name) {
         document.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: { cart: cart } }));
       });
@@ -599,6 +600,33 @@ import "./booking-step1.js";
   function dawnDrawer() {
     var d = document.querySelector("cart-drawer, cart-notification");
     return d && typeof d.renderContents === "function" && typeof d.getSectionsToRender === "function" ? d : null;
+  }
+
+  /**
+   * The header's cart count. Many themes only update it from their own
+   * add-to-cart code, so it would stay at the old number until a reload.
+   * Only text that is nothing but a number, inside a cart link or toggle or a
+   * known counter, is rewritten; the theme's markup is left alone.
+   */
+  function refreshCount() {
+    var sf = window.Shopify;
+    fetch(((sf && sf.routes && sf.routes.root) || "/") + "cart.js", { headers: { Accept: "application/json" } })
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (cart) {
+        if (typeof cart.item_count !== "number") return;
+        document.querySelectorAll(
+          'a[href$="/cart"], [aria-controls*="cart" i], #cart-icon, #cart-icon-bubble, .cart-count, .cart_count, [data-cart-count]',
+        ).forEach(function (box) {
+          var walk = document.createTreeWalker(box, 4); // 4: NodeFilter.SHOW_TEXT
+          var node;
+          while ((node = walk.nextNode())) {
+            if (/^\s*\d+\s*$/.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/\d+/, cart.item_count);
+          }
+        });
+      })
+      .catch(function () {}); // cosmetic: a reload shows the right number
   }
 
   /** A minimal pointer-events signature pad. */

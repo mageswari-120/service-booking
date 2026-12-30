@@ -188,10 +188,17 @@
             {%- endif -%}
           </span>
           {%- comment -%}
-            Appointments are always free: the service variant is never added
+            On the service's own page the service is what's bought: show its
+            price. As an add-on it is free: the service variant is never added
             to the cart, so only the product the shopper buys is charged.
           {%- endcomment -%}
-          <span class="sb-addon__price">{{ 'booking.free' | t }}</span>
+          <span class="sb-addon__price">
+            {%- if sb_self and sb_service.price > 0 -%}
+              {{ sb_service.price | money }}
+            {%- else -%}
+              {{ 'booking.free' | t }}
+            {%- endif -%}
+          </span>
         </div>
         <div class="sb-addon__body" data-sb-body hidden>
           <div data-sb-pickers>
