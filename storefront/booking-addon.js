@@ -729,12 +729,27 @@
 
     // Variant / quantity / party size changes move the total. Themes update
     // the form in different ways, so poll as well.
-    if (form) {
-      form.addEventListener("change", sync);
-      form.addEventListener("input", sync);
+    function bindForm(next) {
+      if (form) {
+        form.removeEventListener("change", sync);
+        form.removeEventListener("input", sync);
+      }
+      form = next;
+      if (form) {
+        form.addEventListener("change", sync);
+        form.addEventListener("input", sync);
+      }
     }
+    bindForm(form);
     pollId = setInterval(function () {
       if (!root.isConnected) return detach();
+      // A theme can render its real product form after this block starts, or
+      // swap it on a variant change, leaving us bound to a hidden duplicate
+      // whose button no click ever reaches: re-resolve when that happens.
+      if (!form || !shown(themeBtn())) {
+        var again = findProductForm(root);
+        if (again && again !== form) bindForm(again);
+      }
       // A theme that assigns check.checked directly fires no event; put it back.
       if (check.checked !== wasOn) check.checked = wasOn;
       sync();
@@ -777,15 +792,32 @@
    */
   function findProductForm(root) {
     var section = root.closest(".shopify-section");
-    return pickForm(section, true) || pickForm(section) || pickForm(document, true) || pickForm(document);
+    // Strictest first, and the block's own section before the rest of the page.
+    return pickForm(section, 2) || pickForm(section, 1) || pickForm(section) ||
+      pickForm(document, 2) || pickForm(document, 1) || pickForm(document);
   }
 
-  function pickForm(scope, needButton) {
+  /** Rendered: laid out on the page, so not display:none or in a hidden box. */
+  function shown(el) {
+    return !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  }
+
+  /**
+   * need 2: the form's buy button is rendered; 1: it has one at all; 0: any form.
+   * A hidden duplicate of the product form (Leafday and others keep one) has a
+   * buy button no click ever reaches, so 2 must win before 1 is tried.
+   */
+  function pickForm(scope, need) {
     var forms = scope ? scope.querySelectorAll('form[action*="/cart/add"]') : [];
     for (var i = 0; i < forms.length; i++) {
       // Not f.id: a product form's <input name="id"> shadows that property.
       var f = forms[i], id = f.getAttribute("id"), b = '[type="submit"],[name="add"]', ext = '[form="' + id + '"]';
-      if (!needButton || f.querySelector(b) || (id && document.querySelector(ext + '[type="submit"],' + ext + '[name="add"]'))) return f;
+      if (!need) return f;
+      var btns = [].slice.call(f.querySelectorAll(b));
+      if (id) btns = btns.concat([].slice.call(
+        document.querySelectorAll(ext + '[type="submit"],' + ext + '[name="add"]')));
+      if (!btns.length) continue;
+      if (need < 2 || btns.some(shown)) return f;
     }
     return null;
   }
